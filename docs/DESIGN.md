@@ -432,3 +432,41 @@ App do Mac (cofre aberto, Touch ID, regras de site do `DomainMatcher`)
 Mesmos tokens do app (seção 2) em variáveis CSS, com variantes de `prefers-color-scheme` para o modo escuro; fonte do
 sistema (`-apple-system`), 14 px no corpo, 12 px em rótulos; código 2FA em monoespaçada. Sem imagens externas nem
 fontes baixadas.
+
+## 17. Passkeys (etapa 7)
+
+Prévia: quadro "Freedom Password — layouts", linha "Passkeys" (4 telas). Skill UI UX Pro Max: confirmação antes de
+apagar (não tem volta), mensagem curta de sucesso, rótulos em botões só com ícone. Passkey tem ícone e cor próprios
+(pessoa + chave, roxo `#6D28D9` sobre `#7C3AED22`), distinto do azul dos logins.
+
+### 17.1 Como funciona
+
+- **Onde:** no mesmo preenchimento automático do iPhone e do Mac (Safari e apps). O sistema chama a nossa extensão
+  quando um site pede para **criar** uma passkey ou para **entrar** com uma. iOS 17 e macOS 14, que o app já exige.
+- **O que guardamos:** cada passkey é uma chave P-256 (ES256, CryptoKit) criada no aparelho, guardada **dentro de um
+  login** (`LoginItem.passkeys`, novo campo opcional): site (RP ID), usuário, ID da credencial, user handle e a chave
+  privada. Tudo fica no item, criptografado como as senhas, e sincroniza pelo iCloud: a passkey criada no iPhone serve
+  no Mac.
+- **O que o site recebe:** ao criar, só a chave pública (atestado "none", sem identificar o aparelho); ao entrar, só
+  uma assinatura do desafio do site. A chave privada nunca sai do cofre.
+- **Confirmação:** criar e usar sempre pedem Face ID / Touch ID (ou a senha mestra, se o cofre estiver bloqueado).
+- **Sugestões:** o app passa ao sistema só site, usuário e ID de cada passkey (como faz com as senhas), para elas
+  aparecerem na barra do teclado e na folha de entrar do sistema.
+- **Limites:** passkeys que já estão no iCloud Keychain ou no 1Password não podem ser trazidas (os dois não exportam
+  passkeys). No Chrome, depende de o Chrome usar as passkeys do sistema; a extensão não cria nem usa passkeys nesta
+  etapa.
+
+### 17.2 Telas
+
+1. **Salvar passkey (iPhone, folha do sistema):** ícone de passkey 56 pt, "Salvar passkey", "github.com pediu uma
+   passkey para samuel-dev. Ela fica no seu cofre, criptografada, e sincroniza pelo iCloud." Seção "Guardar em":
+   o login existente do site com o mesmo usuário (marcado por padrão) ou "Novo item, só com a passkey". Botão
+   principal "Salvar passkey" com Face ID.
+2. **Entrar com passkey (iPhone):** quando o sistema precisa da nossa folha (cofre bloqueado ou mais de uma conta):
+   "Passkeys para github.com" com uma linha por conta (rótulo "Passkey" à direita) e, abaixo, "Senhas" para o mesmo
+   site. Tocar entra; o Face ID confirma.
+3. **Login com passkey (detalhe, iPhone e Mac):** seção "Passkey" com site, usuário e data de criação, e
+   "Apagar passkey…" (vermelho, com confirmação). Rodapé: "Apagar aqui não remove a passkey da sua conta no site.
+   Remova lá também, em Segurança." A lista mostra o ícone de passkey ao lado do login.
+4. **Salvar passkey (Mac, janela da extensão 460 × 520):** o mesmo conteúdo com botões de rádio, "Cancelar" e
+   "Salvar com Touch ID" (principal, Return).
