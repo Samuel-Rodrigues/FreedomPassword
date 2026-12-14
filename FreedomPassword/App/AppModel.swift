@@ -13,6 +13,7 @@ final class AppModel {
     @ObservationIgnored let confirmationGate = ConfirmationGate()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var identitySync: CredentialIdentitySync?
     @ObservationIgnored private var lastActivationSync = Date.distantPast
 
     init(clipboard: ClipboardManager = ClipboardManager()) {
@@ -70,6 +71,9 @@ final class AppModel {
             if phase != .unlocked { self?.confirmationGate.reset() }
             self?.updateSync()
         }
+        let identitySync = CredentialIdentitySync(session: session)
+        identitySync.start()
+        self.identitySync = identitySync
         if SyncConfig.isAllowed { NSApp.registerForRemoteNotifications() }
         await session.load()
         #if DEBUG
@@ -119,6 +123,16 @@ final class AppModel {
             return VaultLocation(directory: URL(filePath: path, directoryHint: .isDirectory))
         }
         #endif
-        return .standard
+        let standard = VaultLocation.standard
+        do {
+            if try VaultMigration.copyIfNeeded(from: .legacyMac, to: standard) == .copied {
+                Log.app.info("Vault copied to the shared container")
+            }
+        } catch {
+            // Keep using the old folder; AutoFill stays off until the copy works.
+            Log.app.error("Vault copy to the shared container failed: \(error.localizedDescription, privacy: .public)")
+            return .legacyMac
+        }
+        return standard
     }
 }

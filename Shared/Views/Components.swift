@@ -37,7 +37,8 @@ struct AppIconView: View {
 
     private var icon: Image {
         #if os(macOS)
-        Image(nsImage: NSApp.applicationIconImage)
+        // The AutoFill extension has the artwork in its catalog; the app uses its own icon.
+        Image(nsImage: NSImage(named: "AppIconImage") ?? NSApplication.shared.applicationIconImage)
         #else
         Image("AppIconImage") // same artwork as the app icon, in the iOS asset catalog
         #endif

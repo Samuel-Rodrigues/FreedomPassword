@@ -15,6 +15,9 @@ struct AutoFillView: View {
                 case .needsSetup:
                     ContentUnavailableView("O cofre ainda não está neste iPhone", systemImage: "lock.shield",
                                            description: Text("Abra o app Freedom Password para criar o cofre ou trazê-lo do iCloud."))
+                case .locked where session.secretKeyMissing:
+                    ContentUnavailableView("Abra o Freedom Password uma vez", systemImage: "key",
+                                           description: Text("Desbloqueie o cofre no app para ativar o preenchimento automático."))
                 case .locked:
                     AutoFillUnlockView()
                 case .unlocked:

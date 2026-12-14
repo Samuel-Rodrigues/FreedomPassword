@@ -157,6 +157,19 @@ scripts/instalar.sh --abrir
   ampliado). O SpringBoard guarda o ícone em cache: para ver um ícone novo, desinstale e instale de novo.
 - Build para o aparelho precisa de uma conta Apple logada no Xcode (Ajustes › Contas) para o perfil ganhar o AutoFill.
 
+## AutoFill no Mac (0.5)
+- Alvo `FreedomPasswordAutoFillMac` (`com.samuelrodrigues.FreedomPassword.AutoFillMac`, sandbox, embutido no app do Mac;
+  pastas `FreedomPasswordAutoFillMac/` + `AutoFillShared/` + `Shared/`). `AutoFillShared/AutoFillModel.swift` serve às
+  duas extensões; `CredentialIdentities`/`CredentialIdentitySync` (sugestões) ficam em `Shared/` e rodam nos dois apps.
+- Cofre do Mac no App Group **`UD9LSJAYDC.com.samuelrodrigues.FreedomPassword`** (prefixo do time, funciona com Developer
+  ID): `~/Library/Group Containers/UD9LSJAYDC.com.samuelrodrigues.FreedomPassword/Freedom Password/`.
+  `VaultMigration.copyIfNeeded` copia a pasta antiga (`~/Library/Application Support/Freedom Password/`) uma vez, confere
+  o cofre byte a byte e **não apaga a pasta antiga**. Se a cópia falhar, o app continua na pasta antiga.
+- Chave Secreta no Mac: Keychain "data protection" no grupo `…FreedomPassword.shared` (a extensão em sandbox lê);
+  o item do Keychain de login (0.4) fica e é copiado na primeira leitura. Sem perfil (testes), cai no Keychain de login.
+- Builds assinados precisam de conta Apple no Xcode. Para só compilar: `-derivedDataPath build/unsigned
+  CODE_SIGNING_ALLOWED=NO` (e `test` do mesmo jeito).
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

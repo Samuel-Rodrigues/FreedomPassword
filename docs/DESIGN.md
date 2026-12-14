@@ -337,3 +337,20 @@ GSAP, seções de landing page). Algumas buscas voltaram fora do tema (mapas, fo
 - **Preenchimento automático (AutoFill):** a folha do sistema mostra o Freedom Password: Face ID pedido na hora; seção
   "Para banco.example.com" com as sugestões do domínio (e subdomínios), depois "Todos os logins" com busca; tocar
   preenche. Item sensível pede Face ID de novo só se o desbloqueio tiver sido há mais de 30 s. "Cancelar" no topo.
+
+## 13. Preenchimento automático no Mac (etapa 5, parte 2)
+
+Janela fixa de 460 × 520 pt que o macOS abre sobre o Safari ou o app. Feita para o teclado (guia UI UX Pro Max:
+foco visível, ordem de tabulação igual à visual, estado vazio com sugestão).
+
+- **Cabeçalho:** ícone 28 pt, "Freedom Password" e o site do pedido em texto secundário.
+- **Bloqueado:** ícone 64 pt, "O cofre está bloqueado", botão principal "Desbloquear com Touch ID" (quando ligado),
+  campo de senha mestra com rótulo visível e erro logo abaixo, "Desbloquear" (Return). Com Touch ID, o botão da senha
+  fica em cinza para não competir com o principal. Esc cancela.
+- **Lista:** busca focada ao abrir ("Buscar por nome, usuário ou site"); ↑↓ mudam a seleção sem sair da busca;
+  seções "Para <site>" e "Todos os logins" (ou "Logins com código 2FA"); duplo clique ou Return preenche.
+  Rodapé: o que vai ser preenchido, "Cancelar" (Esc) e "Preencher" (botão principal, desativado sem seleção).
+- **Estados:** sem cofre → abrir o app; Chave Secreta ainda não compartilhada → "Abra o Freedom Password uma vez";
+  busca sem resultado → "Tente o nome do site, do serviço ou o usuário".
+- **Ajustes › Segurança › Preenchimento automático:** situação (Ativado em verde / Desativado), botão para os Ajustes
+  do Sistema (macOS 15+) e o caminho por extenso no rodapé.

@@ -1,5 +1,6 @@
 import AuthenticationServices
 import FreedomCore
+import Observation
 import os
 
 /// Keeps the system's list of AutoFill suggestions (shown above the keyboard) in step with the vault. Only the site,
@@ -19,7 +20,7 @@ enum CredentialIdentities {
                     identities.append(ASPasswordCredentialIdentity(
                         serviceIdentifier: service, user: login.username, recordIdentifier: item.id.uuidString))
                 }
-                if #available(iOS 18.0, *), (try? TOTP(parsing: login.oneTimePassword)) != nil {
+                if #available(iOS 18.0, macOS 15.0, *), (try? TOTP(parsing: login.oneTimePassword)) != nil {
                     identities.append(ASOneTimeCodeCredentialIdentity(
                         serviceIdentifier: service, label: login.username.isEmpty ? item.title : login.username,
                         recordIdentifier: item.id.uuidString))
@@ -35,5 +36,38 @@ enum CredentialIdentities {
 
     static var isEnabled: Bool {
         get async { await ASCredentialIdentityStore.shared.state().isEnabled }
+    }
+}
+
+/// Refreshes the suggestions whenever the decrypted items change (unlock, edits, sync), a second after the last change.
+@MainActor
+final class CredentialIdentitySync {
+    private let session: VaultSession
+    private var pending: Task<Void, Never>?
+
+    init(session: VaultSession) {
+        self.session = session
+    }
+
+    func start() {
+        withObservationTracking {
+            _ = session.items
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.schedule()
+                self.start()
+            }
+        }
+    }
+
+    private func schedule() {
+        guard session.isUnlocked else { return }
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, self.session.isUnlocked else { return }
+            await CredentialIdentities.update(from: self.session.items)
+        }
     }
 }

@@ -1,7 +1,8 @@
 import Foundation
 import FreedomCore
 
-/// Where the vault and its companions live: `~/Library/Application Support/Freedom Password/`.
+/// Where the vault and its companions live: a "Freedom Password" folder in the App Group container shared with the
+/// AutoFill extension (iPhone and Mac). Before 0.5 the Mac kept it in `~/Library/Application Support/Freedom Password/`.
 nonisolated struct VaultLocation: Sendable {
     let directory: URL
 
@@ -10,17 +11,59 @@ nonisolated struct VaultLocation: Sendable {
     /// Touch ID record: a Secure Enclave key blob plus the unlock key sealed to it (useless on any other Mac).
     var biometricURL: URL { directory.appending(path: "touchid.json") }
 
-    /// App Group shared with the AutoFill extension on iOS.
+    /// App Group shared with the AutoFill extension. On the Mac it carries the team prefix, which works with
+    /// Developer ID signing (`$(TeamIdentifierPrefix)com.samuelrodrigues.FreedomPassword` in the entitlements).
+    #if os(iOS)
     static let appGroup = "group.com.samuelrodrigues.FreedomPassword"
+    #else
+    static let appGroup = "UD9LSJAYDC.com.samuelrodrigues.FreedomPassword"
+    #endif
 
     static var standard: VaultLocation {
-        #if os(iOS)
         if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
             return VaultLocation(directory: group.appending(path: "Freedom Password", directoryHint: .isDirectory))
         }
-        #endif
+        return legacyMac
+    }
+
+    /// The Mac's folder before 0.5. It stays in place after the move, as a copy of the vault from that day.
+    static var legacyMac: VaultLocation {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return VaultLocation(directory: support.appending(path: "Freedom Password", directoryHint: .isDirectory))
+    }
+}
+
+/// Moves the Mac vault into the shared container once (0.5): copies everything, checks the copy byte for byte and
+/// only then uses it. The old folder is left untouched.
+nonisolated enum VaultMigration {
+    enum Outcome: Equatable {
+        case nothingToDo
+        case copied
+    }
+
+    static func copyIfNeeded(from old: VaultLocation, to new: VaultLocation) throws -> Outcome {
+        let manager = FileManager.default
+        guard old.directory.standardizedFileURL != new.directory.standardizedFileURL,
+              manager.fileExists(atPath: old.vaultURL.path),
+              !manager.fileExists(atPath: new.vaultURL.path) else { return .nothingToDo }
+        let staging = new.directory.deletingLastPathComponent()
+            .appending(path: "Freedom Password.copiando", directoryHint: .isDirectory)
+        try? manager.removeItem(at: staging)
+        try manager.createDirectory(at: staging.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.copyItem(at: old.directory, to: staging)
+        let copied = VaultLocation(directory: staging)
+        guard try Data(contentsOf: copied.vaultURL) == Data(contentsOf: old.vaultURL),
+              (try? VaultFile.decode(from: Data(contentsOf: copied.vaultURL))) != nil else {
+            try? manager.removeItem(at: staging)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: staging.path)
+        if manager.fileExists(atPath: new.directory.path) {
+            // An empty folder left by an earlier run (no vault in it): replace it.
+            try manager.removeItem(at: new.directory)
+        }
+        try manager.moveItem(at: staging, to: new.directory)
+        return .copied
     }
 }
 

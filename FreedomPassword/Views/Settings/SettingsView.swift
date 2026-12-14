@@ -1,3 +1,4 @@
+import AuthenticationServices
 import FreedomCore
 import SwiftUI
 
@@ -22,6 +23,7 @@ private struct SecuritySettingsView: View {
     @AppStorage(SettingsKey.clipboardClearSeconds) private var clipboardClearSeconds = 60
     @AppStorage(SettingsKey.hideFromScreenCapture) private var hideFromScreenCapture = true
     @State private var touchIDError: String?
+    @State private var autoFillEnabled: Bool?
 
     var body: some View {
         Form {
@@ -41,6 +43,24 @@ private struct SecuritySettingsView: View {
             } footer: {
                 Text("Capturas de tela, gravações e apps de compartilhamento mostram as janelas do Freedom Password em branco. "
                      + "Alguns apps que capturam a tela inteira podem não respeitar isso.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Situação") {
+                    Text(autoFillEnabled == true ? "Ativado" : (autoFillEnabled == false ? "Desativado" : "…"))
+                        .foregroundStyle(autoFillEnabled == true ? Color.fpSuccess : .secondary)
+                }
+                if autoFillEnabled == false, #available(macOS 15.0, *) {
+                    Button("Abrir os Ajustes de Preenchimento Automático…") {
+                        ASSettingsHelper.openCredentialProviderAppSettings { _ in }
+                    }
+                }
+            } header: {
+                Text("Preenchimento automático")
+            } footer: {
+                Text("Para preencher senhas no Safari e em apps: Ajustes do Sistema › Geral › Preenchimento Automático e "
+                     + "Senhas › ative o Freedom Password. A senha só sai do cofre depois do Touch ID ou da senha mestra.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -81,6 +101,7 @@ private struct SecuritySettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .task { autoFillEnabled = await CredentialIdentities.isEnabled }
         .fixedSize(horizontal: false, vertical: true)
     }
 
