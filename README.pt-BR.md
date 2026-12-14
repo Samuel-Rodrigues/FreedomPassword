@@ -8,7 +8,7 @@
 
 App nativo em Swift e SwiftUI, só com a criptografia da Apple (CryptoKit, CommonCrypto, Security) e sem dependências de terceiros.
 
-> Versão 0.6: o app do Mac já serve para o dia a dia, com preenchimento automático e importação do 1Password. O app do iPhone está em teste (por enquanto só compilando o código) e a extensão do Chrome está no plano.
+> Versão 0.7: o app do Mac já serve para o dia a dia, com preenchimento automático, importação do 1Password e a extensão do Chrome. O app do iPhone está em teste (por enquanto só compilando o código).
 
 ## Baixar
 
@@ -36,6 +36,7 @@ Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do 
 - **Preenchimento automático** no Safari e em apps: escolha o login do site e preencha com Touch ID; também preenche códigos 2FA (macOS 15+). Ative em Ajustes do Sistema › Geral › Preenchimento Automático e Senhas.
 - **Itens apagados**: o que você apaga fica 30 dias numa lixeira, com opção de restaurar; exclusões vindas do iCloud também passam por ela.
 - **Backup do cofre** (Arquivo › Backup do cofre…): exporte uma cópia criptografada para guardar fora do iCloud e restaure dela os itens que sumiram.
+- **Extensão do Chrome** (também Brave, Edge, Arc): preenche logins pelo botão da barra ou por um escudo no campo de login, mostra códigos 2FA, gera senhas e oferece salvar logins novos. O cofre continua só no app do Mac. Veja `ChromeExtension/README.md`.
 - **Importar do 1Password** (Arquivo › Importar do 1Password…): lê a exportação `.1pux` com logins, 2FA, histórico, cartões, notas e os outros tipos de item, mostra um resumo antes de gravar e pula o que já está no cofre.
 
 ## Como os seus dados são protegidos
