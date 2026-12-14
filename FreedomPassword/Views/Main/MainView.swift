@@ -15,6 +15,7 @@ struct MainView: View {
     @State private var editor: EditorRequest?
     @State private var pendingDelete: VaultItem?
     @State private var confirmEmptyTrash = false
+    @State private var pendingPasskeyDelete: (item: VaultItem, passkey: PasskeyCredential)?
     @State private var errorMessage: String?
 
     private var results: [VaultItem] {
@@ -96,6 +97,20 @@ struct MainView: View {
             Text("O item sai do cofre em todos os aparelhos e não pode ser restaurado. Os backups anteriores ainda o têm.")
         }
         .confirmationDialog(
+            "Apagar a passkey de \(pendingPasskeyDelete?.passkey.relyingPartyID ?? "")?",
+            isPresented: Binding(get: { pendingPasskeyDelete != nil }, set: { if !$0 { pendingPasskeyDelete = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Apagar passkey", role: .destructive) {
+                if let pending = pendingPasskeyDelete {
+                    perform { try session.deletePasskey(itemID: pending.item.id, credentialID: pending.passkey.credentialID) }
+                }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Você não vai mais conseguir entrar com ela. Remova a passkey também na sua conta do site.")
+        }
+        .confirmationDialog(
             "Esvaziar Itens apagados?",
             isPresented: $confirmEmptyTrash,
             titleVisibility: .visible
@@ -150,6 +165,7 @@ struct MainView: View {
             },
             restore: { item in perform { try session.restore(id: item.id) } },
             emptyTrash: { confirmEmptyTrash = true },
+            deletePasskey: { item, passkey in pendingPasskeyDelete = (item, passkey) },
             toggleFavorite: { item in perform { try session.toggleFavorite(id: item.id) } },
             copyPassword: { item in
                 if case .login(let login) = item.content, !login.password.isEmpty {
@@ -231,6 +247,8 @@ struct ItemHandler {
     var delete: (VaultItem) -> Void
     var restore: (VaultItem) -> Void
     var emptyTrash: () -> Void
+    /// Asks, then removes one passkey from a login.
+    var deletePasskey: (VaultItem, PasskeyCredential) -> Void
     var toggleFavorite: (VaultItem) -> Void
     var copyPassword: (VaultItem) -> Void
     var copyUsername: (VaultItem) -> Void

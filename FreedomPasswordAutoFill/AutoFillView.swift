@@ -21,7 +21,14 @@ struct AutoFillView: View {
                 case .locked:
                     AutoFillUnlockView()
                 case .unlocked:
-                    AutoFillListView()
+                    if let request = model.passkeyRequest {
+                        switch request.kind {
+                        case .registration: PasskeySaveView()
+                        case .assertion: PasskeySignInView()
+                        }
+                    } else {
+                        AutoFillListView()
+                    }
                 case .failed(let message):
                     ContentUnavailableView("Não foi possível abrir o cofre", systemImage: "exclamationmark.triangle",
                                            description: Text(message))
@@ -153,5 +160,114 @@ private struct AutoFillUnlockView: View {
             }
             isWorking = false
         }
+    }
+}
+
+private struct PasskeySignInView: View {
+    @Environment(AutoFillModel.self) private var model
+
+    var body: some View {
+        let choices = model.passkeyChoices
+        List {
+            Section {
+                if choices.isEmpty {
+                    Text("Nenhuma passkey deste cofre para este site.").foregroundStyle(.secondary)
+                }
+                ForEach(choices, id: \.passkey.credentialID) { choice in
+                    Button { model.signIn(with: choice.passkey) } label: {
+                        HStack(spacing: Spacing.md) {
+                            PasskeyBadge(size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(choice.item.title).foregroundStyle(.primary)
+                                Text(choice.passkey.userName).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("Passkey").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .tint(.primary)
+                    .accessibilityHint("Entra com esta passkey")
+                }
+            } header: {
+                Text("Passkeys para \(model.passkeyRequest?.relyingPartyID ?? "")")
+            } footer: {
+                Text("Toque numa conta para entrar. O site recebe só a assinatura, nunca a chave.")
+            }
+            if let error = model.passkeyError { Section { InlineError(message: error) } }
+        }
+        .listStyle(.insetGrouped)
+    }
+}
+
+private struct PasskeySaveView: View {
+    @Environment(AutoFillModel.self) private var model
+    @State private var target: UUID?
+    @State private var chosen = false
+
+    var body: some View {
+        let targets = model.registrationTargets
+        let userName: String = if case .registration(let name, _) = model.passkeyRequest?.kind { name } else { "" }
+        VStack(spacing: 0) {
+            List {
+                Section {
+                    VStack(spacing: Spacing.sm) {
+                        PasskeyBadge(size: 56)
+                        Text("Salvar passkey").font(.title2.bold())
+                        Text("\(model.passkeyRequest?.relyingPartyID ?? "") pediu uma passkey para \(Text(userName).bold()). Ela fica no seu cofre, criptografada, e sincroniza pelo iCloud.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                }
+                Section {
+                    ForEach(targets) { item in
+                        choice(title: item.title, detail: "\(ItemFormatting.subtitle(of: item)) · login existente",
+                               selected: target == item.id, icon: AnyView(ItemIcon(kind: .login, size: 32))) { target = item.id }
+                    }
+                    choice(title: "Novo item", detail: "Só a passkey, sem senha", selected: target == nil,
+                           icon: AnyView(PasskeyBadge(size: 32))) { target = nil }
+                } header: {
+                    Text("Guardar em")
+                } footer: {
+                    if !targets.isEmpty { Text("Juntar ao login existente deixa senha e passkey do mesmo site no mesmo item.") }
+                }
+                if let error = model.passkeyError { Section { InlineError(message: error) } }
+            }
+            .listStyle(.insetGrouped)
+            Button {
+                model.register(into: targets.first { $0.id == target })
+            } label: {
+                Label("Salvar passkey", systemImage: Biometry.symbolName).frame(maxWidth: .infinity, minHeight: 50)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.fpAccent)
+            .padding(.horizontal, Spacing.lg)
+            .padding(.bottom, Spacing.lg)
+        }
+        .onAppear {
+            if !chosen { target = targets.first?.id; chosen = true }
+        }
+    }
+
+    private func choice(title: String, detail: String, selected: Bool, icon: AnyView, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.md) {
+                icon
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(.primary)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if selected { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.fpAccentText) }
+            }
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .tint(.primary)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }

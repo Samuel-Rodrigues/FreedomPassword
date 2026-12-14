@@ -210,6 +210,20 @@ scripts/instalar.sh --abrir
   `build/`. Prévia do popup: servir `popup.html` com um `chrome` falso.
 - No Chrome: chrome://extensions › Modo do desenvolvedor › Carregar sem compactação › pasta `ChromeExtension`.
 
+## Passkeys (etapa 7, 0.8)
+- `FreedomCore/Passkeys`: `PasskeyCredential` (RP ID, usuário, user handle, ID, chave privada P-256 `rawRepresentation`,
+  data) dentro de `LoginItem.passkeys` (decodeIfPresent; só é gravado se houver). `PasskeyAuthenticator.register`
+  (atestado "none", AAGUID próprio, flags UP|UV|BE|BS|AT, COSE ES256) e `assert` (authData + assinatura DER de
+  authData‖clientDataHash, contador 0). `CBOR` mínimo só para isso. Assinatura e chaves só com CryptoKit.
+- Extensões (iPhone e Mac): `ProvidesPasskeys`; `prepareInterface(forPasskeyRegistration:)`,
+  `prepareCredentialList(for:requestParameters:)` e `prepareInterfaceToProvideCredential` com `ASPasskeyCredentialRequest`.
+  Modelo comum em `AutoFillShared/AutoFillModel` (`passkeyRequest`, `register(into:)`, `signIn(with:)`).
+- A extensão **não grava o cofre**: a passkey nova vai para `entrada.json` (itens selados com a chave do cofre) ao lado do
+  cofre; a extensão já a usa (`includeInbox`) e o app a incorpora (`absorbInbox`, no desbloqueio, ao voltar ao app e a
+  cada 20 s no Mac), juntando passkeys a um login editado no meio-tempo. `ItemDraft.item(from:)` preserva as passkeys.
+- Teste ponta a ponta sem site de terceiros: página local `http://localhost` com `navigator.credentials.create/get`
+  (RP ID `localhost`) no Safari do simulador, verificando a assinatura com `crypto.subtle` na própria página.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

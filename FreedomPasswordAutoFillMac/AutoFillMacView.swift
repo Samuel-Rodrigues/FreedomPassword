@@ -23,7 +23,14 @@ struct AutoFillMacView: View {
                 case .locked:
                     MacUnlockPane()
                 case .unlocked:
-                    MacPickerPane()
+                    if let request = model.passkeyRequest {
+                        switch request.kind {
+                        case .registration: MacPasskeySavePane()
+                        case .assertion: MacPasskeySignInPane()
+                        }
+                    } else {
+                        MacPickerPane()
+                    }
                 case .failed(let message):
                     AutoFillMessage(symbol: "exclamationmark.triangle", title: "Não foi possível abrir o cofre",
                                     detail: message)
@@ -234,6 +241,107 @@ private struct MacUnlockPane: View {
                 self.error = error.localizedDescription
             }
             isWorking = false
+        }
+    }
+}
+
+private struct MacPasskeySignInPane: View {
+    @Environment(AutoFillModel.self) private var model
+    @State private var selection: Data?
+
+    var body: some View {
+        let choices = model.passkeyChoices
+        VStack(spacing: 0) {
+            Text("Passkeys para \(model.passkeyRequest?.relyingPartyID ?? "")")
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Spacing.md)
+            if choices.isEmpty {
+                AutoFillMessage(symbol: "person.badge.key", title: "Nenhuma passkey para este site",
+                                detail: "Este cofre não tem passkey para este site.")
+            } else {
+                List(selection: $selection) {
+                    ForEach(choices, id: \.passkey.credentialID) { choice in
+                        HStack(spacing: Spacing.md) {
+                            PasskeyBadge()
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(choice.item.title)
+                                Text(choice.passkey.userName).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 3)
+                        .tag(choice.passkey.credentialID)
+                    }
+                }
+                .listStyle(.inset)
+                .contextMenu(forSelectionType: Data.self) { _ in } primaryAction: { ids in signIn(ids.first, choices) }
+            }
+            if let error = model.passkeyError { InlineError(message: error).padding(.horizontal, Spacing.md) }
+            Divider()
+            HStack {
+                Text("O site recebe só a assinatura, nunca a chave.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancelar") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Entrar") { signIn(selection, choices) }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.fpAccent)
+                    .disabled(selection == nil)
+            }
+            .padding(Spacing.md)
+        }
+        .onAppear { selection = choices.first?.passkey.credentialID }
+    }
+
+    private func signIn(_ id: Data?, _ choices: [(item: VaultItem, passkey: PasskeyCredential)]) {
+        guard let choice = choices.first(where: { $0.passkey.credentialID == id }) else { return }
+        model.signIn(with: choice.passkey)
+    }
+}
+
+private struct MacPasskeySavePane: View {
+    @Environment(AutoFillModel.self) private var model
+    @State private var target: UUID?
+    @State private var chosen = false
+
+    var body: some View {
+        let targets = model.registrationTargets
+        let userName: String = if case .registration(let name, _) = model.passkeyRequest?.kind { name } else { "" }
+        VStack(alignment: .leading, spacing: Spacing.lg) {
+            HStack(spacing: Spacing.md) {
+                PasskeyBadge(size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Salvar passkey para \(model.passkeyRequest?.relyingPartyID ?? "")").font(.headline)
+                    Text("Conta: \(userName)").foregroundStyle(.secondary)
+                }
+            }
+            Picker("Guardar em", selection: $target) {
+                ForEach(targets) { item in
+                    Text("\(item.title) · \(ItemFormatting.subtitle(of: item)) (login existente)").tag(Optional(item.id))
+                }
+                Text("Novo item, só com a passkey").tag(UUID?.none)
+            }
+            .pickerStyle(.radioGroup)
+            Text("A passkey fica no cofre, criptografada como as senhas, e sincroniza pelo iCloud. O site recebe só a chave pública.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error = model.passkeyError { InlineError(message: error) }
+            Spacer()
+            HStack {
+                Spacer()
+                Button("Cancelar") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Salvar passkey") { model.register(into: targets.first { $0.id == target }) }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.fpAccent)
+            }
+            .controlSize(.large)
+        }
+        .padding(Spacing.xl)
+        .onAppear {
+            if !chosen { target = targets.first?.id; chosen = true }
         }
     }
 }

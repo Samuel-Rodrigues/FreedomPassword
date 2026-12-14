@@ -10,6 +10,9 @@ nonisolated struct VaultLocation: Sendable {
     var backupsDirectory: URL { directory.appending(path: "Backups", directoryHint: .isDirectory) }
     /// Touch ID record: a Secure Enclave key blob plus the unlock key sealed to it (useless on any other Mac).
     var biometricURL: URL { directory.appending(path: "touchid.json") }
+    /// Items the AutoFill extension made (new passkeys), sealed with the vault key, waiting for the app to take them
+    /// into the vault. The extension never writes `cofre.fpvault` itself.
+    var inboxURL: URL { directory.appending(path: "entrada.json") }
 
     /// App Group shared with the AutoFill extension. On the Mac it carries the team prefix, which works with
     /// Developer ID signing (`$(TeamIdentifierPrefix)com.samuelrodrigues.FreedomPassword` in the entitlements).

@@ -19,6 +19,8 @@ public struct LoginItem: Codable, Sendable, Equatable {
     public var oneTimePassword: String
     /// Previous passwords, newest first.
     public var passwordHistory: [PasswordHistoryEntry]
+    /// Passkeys for this site (0.8+). Each holds its private key: like the password, it never leaves the vault.
+    public var passkeys: [PasskeyCredential]
 
     public init(
         title: String,
@@ -27,7 +29,8 @@ public struct LoginItem: Codable, Sendable, Equatable {
         urls: [String] = [],
         notes: String = "",
         oneTimePassword: String = "",
-        passwordHistory: [PasswordHistoryEntry] = []
+        passwordHistory: [PasswordHistoryEntry] = [],
+        passkeys: [PasskeyCredential] = []
     ) {
         self.title = title
         self.username = username
@@ -36,10 +39,11 @@ public struct LoginItem: Codable, Sendable, Equatable {
         self.notes = notes
         self.oneTimePassword = oneTimePassword
         self.passwordHistory = passwordHistory
+        self.passkeys = passkeys
     }
 
     private enum CodingKeys: String, CodingKey {
-        case title, username, password, urls, notes, oneTimePassword, passwordHistory
+        case title, username, password, urls, notes, oneTimePassword, passwordHistory, passkeys
     }
 
     /// Fields added after stage 2 are optional, so vaults written by older versions still open.
@@ -52,6 +56,20 @@ public struct LoginItem: Codable, Sendable, Equatable {
         notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
         oneTimePassword = try container.decodeIfPresent(String.self, forKey: .oneTimePassword) ?? ""
         passwordHistory = try container.decodeIfPresent([PasswordHistoryEntry].self, forKey: .passwordHistory) ?? []
+        passkeys = try container.decodeIfPresent([PasskeyCredential].self, forKey: .passkeys) ?? []
+    }
+
+    /// Only writes `passkeys` when there are some, so items without them look exactly as before 0.8.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(title, forKey: .title)
+        try container.encode(username, forKey: .username)
+        try container.encode(password, forKey: .password)
+        try container.encode(urls, forKey: .urls)
+        try container.encode(notes, forKey: .notes)
+        try container.encode(oneTimePassword, forKey: .oneTimePassword)
+        try container.encode(passwordHistory, forKey: .passwordHistory)
+        if !passkeys.isEmpty { try container.encode(passkeys, forKey: .passkeys) }
     }
 
     /// The same login after the user saved `newer`: if the password changed, the old one goes to the history.

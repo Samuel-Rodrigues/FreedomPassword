@@ -245,3 +245,26 @@ struct CopyFeedbackStrip: View {
         return "\(feedback.message) — limpa em \(seconds) s"
     }
 }
+
+/// Passkey icon (docs/DESIGN.md §17): person with a key, violet, distinct from the blue of logins.
+struct PasskeyBadge: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        Image(systemName: "person.badge.key.fill")
+            .font(.system(size: size * 0.5))
+            .foregroundStyle(Self.tint)
+            .frame(width: size, height: size)
+            .background(Self.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.25))
+            .accessibilityHidden(true)
+    }
+
+    static let tint = Color(red: 0.49, green: 0.30, blue: 0.93)
+}
+
+extension VaultItem {
+    /// Login with at least one passkey (list marker).
+    var hasPasskey: Bool {
+        if case .login(let login) = content { !login.passkeys.isEmpty } else { false }
+    }
+}

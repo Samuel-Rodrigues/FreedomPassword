@@ -4,8 +4,8 @@ import Observation
 import os
 
 /// Keeps the system's list of AutoFill suggestions (shown above the keyboard) in step with the vault. Only the site,
-/// the username and the item's ID go there; passwords and codes stay in the vault and are given out by the
-/// extension after Face ID.
+/// the username and the item's ID go there (and, for passkeys, the credential ID); passwords, codes and passkey keys
+/// stay in the vault and are given out by the extension after Face ID.
 enum CredentialIdentities {
     static func update(from items: [VaultItem]) async {
         let store = ASCredentialIdentityStore.shared
@@ -13,6 +13,12 @@ enum CredentialIdentities {
         var identities: [any ASCredentialIdentity] = []
         for item in items {
             guard case .login(let login) = item.content else { continue }
+            for passkey in login.passkeys {
+                identities.append(ASPasskeyCredentialIdentity(
+                    relyingPartyIdentifier: passkey.relyingPartyID, userName: passkey.userName,
+                    credentialID: passkey.credentialID, userHandle: passkey.userHandle,
+                    recordIdentifier: item.id.uuidString))
+            }
             let hosts = Set(login.urls.compactMap(DomainMatcher.host(of:)))
             for host in hosts {
                 let service = ASCredentialServiceIdentifier(identifier: host, type: .domain)

@@ -40,7 +40,10 @@ final class AppModel {
             if phase != .unlocked { self?.confirmationGate.reset() }
             self?.updateSync()
             // After sync starts, so the deletions reach iCloud.
-            if phase == .unlocked { try? self?.session.purgeExpiredTrash() }
+            if phase == .unlocked {
+                try? self?.session.purgeExpiredTrash()
+                self?.absorbInbox()
+            }
         }
         let identitySync = CredentialIdentitySync(session: session)
         identitySync.start()
@@ -58,6 +61,15 @@ final class AppModel {
         #if DEBUG
         if DemoVault.isOn { try? await DemoVault.fill(session) }
         #endif
+    }
+
+    /// Passkeys the AutoFill extension made while the app was elsewhere.
+    func absorbInbox() {
+        do {
+            if try session.absorbInbox() > 0 { Log.app.info("Took new passkeys from the AutoFill extension") }
+        } catch {
+            Log.app.error("Inbox not taken: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     func updateSync() {
@@ -79,6 +91,7 @@ final class AppModel {
                 if Date.now.timeIntervalSince(leftAt) >= delay { session.lock() }
             }
             leftAt = nil
+            if session.isUnlocked { absorbInbox() }
             if cloudSync.isRunning, Date.now.timeIntervalSince(lastActivationSync) > 15 {
                 lastActivationSync = .now
                 Task { await cloudSync.syncNow() }

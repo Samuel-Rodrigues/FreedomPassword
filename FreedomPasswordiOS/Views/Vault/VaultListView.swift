@@ -261,6 +261,10 @@ struct ItemRowView: View {
                 }
             }
             Spacer(minLength: 0)
+            if item.hasPasskey {
+                Image(systemName: "person.badge.key.fill").font(.caption).foregroundStyle(PasskeyBadge.tint)
+                    .accessibilityLabel("Tem passkey")
+            }
             if item.requiresConfirmation {
                 Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Sensível")
             }

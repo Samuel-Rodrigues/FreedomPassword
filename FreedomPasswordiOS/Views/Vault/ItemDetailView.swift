@@ -8,6 +8,8 @@ struct ItemDetailView: View {
     let itemID: UUID
     @State private var editing: EditorRequest?
     @State private var revealed: Set<String> = []
+    @State private var pendingPasskeyDelete: PasskeyCredential?
+    @State private var errorMessage: String?
 
     private var item: VaultItem? { session.item(id: itemID) }
 
@@ -28,6 +30,9 @@ struct ItemDetailView: View {
                 header(item)
                 fieldsSection(item)
                 notesSection(item)
+                if case .login(let login) = item.content, !login.passkeys.isEmpty {
+                    passkeysSection(item, login.passkeys)
+                }
                 if case .login(let login) = item.content, !login.passwordHistory.isEmpty {
                     historySection(item, login.passwordHistory)
                 }
@@ -45,6 +50,19 @@ struct ItemDetailView: View {
                     }
                 }
             }
+            .confirmationDialog("Apagar a passkey de \(pendingPasskeyDelete?.relyingPartyID ?? "")?",
+                                isPresented: Binding(get: { pendingPasskeyDelete != nil }, set: { if !$0 { pendingPasskeyDelete = nil } }),
+                                titleVisibility: .visible, presenting: pendingPasskeyDelete) { passkey in
+                Button("Apagar passkey", role: .destructive) {
+                    do { try session.deletePasskey(itemID: item.id, credentialID: passkey.credentialID) }
+                    catch { errorMessage = error.localizedDescription }
+                }
+            } message: { _ in
+                Text("Você não vai mais conseguir entrar com ela. Remova a passkey também na sua conta do site.")
+            }
+            .alert("Não foi possível apagar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK") {}
+            } message: { Text(errorMessage ?? "") }
             .sheet(item: $editing) { request in
                 ItemEditorView(request: request) { try session.save($0) }
             }
@@ -225,6 +243,31 @@ struct ItemDetailView: View {
                     } label: { Label("Copiar", systemImage: "doc.on.doc").frame(minHeight: 44) }
                 }
             }
+        }
+    }
+
+    private func passkeysSection(_ item: VaultItem, _ passkeys: [PasskeyCredential]) -> some View {
+        Section {
+            ForEach(passkeys, id: \.credentialID) { passkey in
+                HStack(spacing: Spacing.md) {
+                    PasskeyBadge(size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(passkey.relyingPartyID)
+                        Text("\(passkey.userName) · criada em \(passkey.createdAt.formatted(date: .numeric, time: .omitted))")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 52)
+                .accessibilityElement(children: .combine)
+                if !item.isInTrash {
+                    Button("Apagar passkey…", role: .destructive) { pendingPasskeyDelete = passkey }
+                        .tint(Color.fpDanger)
+                }
+            }
+        } header: {
+            Text(passkeys.count == 1 ? "Passkey" : "Passkeys")
+        } footer: {
+            Text("Apagar aqui não remove a passkey da sua conta no site. Remova lá também, em Segurança.")
         }
     }
 

@@ -83,7 +83,13 @@ nonisolated struct ItemDraft: Equatable {
     /// Keeps ID, creation date and favorite flag of the original.
     func item(from original: VaultItem?) -> VaultItem {
         guard var item = original else { return VaultItem(content: content, requiresConfirmation: requiresConfirmation) }
-        item.content = content
+        var newContent = content
+        // The editor has no passkey fields: keep the ones the item has.
+        if case .login(let old) = item.content, case .login(var edited) = newContent {
+            edited.passkeys = old.passkeys
+            newContent = .login(edited)
+        }
+        item.content = newContent
         item.requiresConfirmation = requiresConfirmation
         return item
     }

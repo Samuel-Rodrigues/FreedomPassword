@@ -87,6 +87,9 @@ struct ItemDetailView: View {
         switch item.content {
         case .login(let login):
             NotesSection(text: login.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
+            if !login.passkeys.isEmpty {
+                PasskeysSection(item: item, passkeys: login.passkeys, handler: handler)
+            }
             if !login.passwordHistory.isEmpty {
                 PasswordHistorySection(entries: login.passwordHistory, handler: handler, protect: protect)
             }
@@ -396,6 +399,42 @@ private struct CountdownRing: View {
             .frame(width: 18, height: 18)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The login's passkeys: site, account, creation date, delete (docs/DESIGN.md §17.2).
+private struct PasskeysSection: View {
+    let item: VaultItem
+    let passkeys: [PasskeyCredential]
+    let handler: ItemHandler
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text(passkeys.count == 1 ? "Passkey" : "Passkeys (\(passkeys.count))").font(.callout.weight(.medium))
+            VStack(spacing: 0) {
+                ForEach(Array(passkeys.enumerated()), id: \.element.credentialID) { index, passkey in
+                    if index > 0 { Divider().padding(.leading, Spacing.lg) }
+                    HStack(spacing: Spacing.md) {
+                        PasskeyBadge()
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(passkey.relyingPartyID)
+                            Text("\(passkey.userName) · criada em \(passkey.createdAt.formatted(date: .numeric, time: .omitted))")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Apagar…", role: .destructive) { handler.deletePasskey(item, passkey) }
+                            .disabled(item.isInTrash)
+                    }
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.vertical, Spacing.sm)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: Radius.block))
+            .overlay(RoundedRectangle(cornerRadius: Radius.block).strokeBorder(.separator))
+            Text("Apagar aqui não remove a passkey da sua conta no site. Remova lá também, em Segurança.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 

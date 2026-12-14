@@ -18,6 +18,16 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 self.extensionContext.completeOneTimeCodeRequest(using: ASOneTimeCodeCredential(code: code), completionHandler: nil)
             }
         }
+        model.finishRegistration = { [weak self] relyingParty, clientDataHash, credentialID, attestation in
+            self?.extensionContext.completeRegistrationRequest(using: ASPasskeyRegistrationCredential(
+                relyingParty: relyingParty, clientDataHash: clientDataHash, credentialID: credentialID,
+                attestationObject: attestation), completionHandler: nil)
+        }
+        model.finishAssertion = { [weak self] userHandle, relyingParty, signature, clientDataHash, authData, credentialID in
+            self?.extensionContext.completeAssertionRequest(using: ASPasskeyAssertionCredential(
+                userHandle: userHandle, relyingParty: relyingParty, signature: signature, clientDataHash: clientDataHash,
+                authenticatorData: authData, credentialID: credentialID), completionHandler: nil)
+        }
         model.cancel = { [weak self] in
             self?.extensionContext.cancelRequest(withError: NSError(
                 domain: ASExtensionErrorDomain, code: ASExtensionError.userCanceled.rawValue))
@@ -41,7 +51,35 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     }
 
     @available(macOS 14.0, *)
+    override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier],
+                                        requestParameters: ASPasskeyCredentialRequestParameters) {
+        model.begin(passkey: .init(kind: .assertion(allowed: requestParameters.allowedCredentials),
+                                   relyingPartyID: requestParameters.relyingPartyIdentifier,
+                                   clientDataHash: requestParameters.clientDataHash))
+    }
+
+    @available(macOS 14.0, *)
+    override func prepareInterface(forPasskeyRegistration registrationRequest: any ASCredentialRequest) {
+        guard let request = registrationRequest as? ASPasskeyCredentialRequest,
+              let identity = request.credentialIdentity as? ASPasskeyCredentialIdentity,
+              request.supportedAlgorithms.contains(.ES256) else {
+            model.cancel()
+            return
+        }
+        model.begin(passkey: .init(kind: .registration(userName: identity.userName, userHandle: identity.userHandle),
+                                   relyingPartyID: identity.relyingPartyIdentifier,
+                                   clientDataHash: request.clientDataHash))
+    }
+
+    @available(macOS 14.0, *)
     override func prepareInterfaceToProvideCredential(for credentialRequest: any ASCredentialRequest) {
+        if let request = credentialRequest as? ASPasskeyCredentialRequest,
+           let identity = request.credentialIdentity as? ASPasskeyCredentialIdentity {
+            model.begin(passkey: .init(kind: .assertion(allowed: [identity.credentialID]),
+                                       relyingPartyID: identity.relyingPartyIdentifier,
+                                       clientDataHash: request.clientDataHash, preselected: identity.credentialID))
+            return
+        }
         let record = credentialRequest.credentialIdentity.recordIdentifier.flatMap(UUID.init(uuidString:))
         var wantsCode = false
         if #available(macOS 15.0, *) { wantsCode = credentialRequest.type == .oneTimeCode }

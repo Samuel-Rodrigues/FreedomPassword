@@ -313,6 +313,88 @@ final class VaultSession {
         for item in Trash.expired(allItems, now: now) { try deletePermanently(id: item.id) }
     }
 
+    /// Removes one passkey from a login (the site still has its public key: the user removes it there too).
+    func deletePasskey(itemID: VaultItem.ID, credentialID: Data) throws {
+        guard var item = allItems.first(where: { $0.id == itemID }), case .login(var login) = item.content else { return }
+        login.passkeys.removeAll { $0.credentialID == credentialID }
+        item.content = .login(login)
+        try save(item)
+    }
+
+    // MARK: - Inbox (passkeys made by the AutoFill extension)
+
+    /// Extension side: seals `item` and adds it to the inbox. Its passkeys also work here at once.
+    func addToInbox(_ item: VaultItem) throws {
+        guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
+        let url = storage.location.inboxURL
+        var records = (try? JSONDecoder().decode([EncryptedItem].self, from: Data(contentsOf: url))) ?? []
+        records.removeAll { $0.id == item.id }
+        records.append(try vault.seal(item, version: 1))
+        #if os(iOS)
+        try JSONEncoder().encode(records).write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try JSONEncoder().encode(records).write(to: url, options: .atomic)
+        #endif
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        mergeIntoMemory(item)
+    }
+
+    /// Extension side: shows inbox items (not yet in the vault) together with the vault's.
+    func includeInbox() {
+        guard let vault, phase == .unlocked,
+              let data = try? Data(contentsOf: storage.location.inboxURL),
+              let records = try? JSONDecoder().decode([EncryptedItem].self, from: data) else { return }
+        for record in records { if let item = try? vault.open(record) { mergeIntoMemory(item) } }
+    }
+
+    /// App side: takes the inbox into the vault (new items are added; passkeys for an existing login are added to
+    /// it, whatever else changed meanwhile) and removes it. Returns how many items changed.
+    @discardableResult
+    func absorbInbox(now: Date = .now) throws -> Int {
+        guard let vault, phase == .unlocked else { return 0 }
+        let url = storage.location.inboxURL
+        guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
+        // Move it aside first, so a passkey the extension adds meanwhile lands in a new inbox, not lost.
+        let taken = url.deletingLastPathComponent().appending(path: "entrada-\(UUID().uuidString).json")
+        try FileManager.default.moveItem(at: url, to: taken)
+        defer { try? FileManager.default.removeItem(at: taken) }
+        let records = (try? JSONDecoder().decode([EncryptedItem].self, from: Data(contentsOf: taken))) ?? []
+        var changed = 0
+        var newItems: [VaultItem] = []
+        for record in records {
+            guard let incoming = try? vault.open(record) else { continue }
+            if var current = allItems.first(where: { $0.id == incoming.id }) {
+                guard case .login(var login) = current.content, case .login(let other) = incoming.content else { continue }
+                let missing = other.passkeys.filter { new in !login.passkeys.contains { $0.credentialID == new.credentialID } }
+                guard !missing.isEmpty else { continue }
+                login.passkeys.append(contentsOf: missing)
+                current.content = .login(login)
+                current.deletedAt = nil
+                try save(current, now: now)
+                changed += 1
+            } else {
+                newItems.append(incoming)
+            }
+        }
+        if !newItems.isEmpty {
+            try addImported(newItems, now: now)
+            changed += newItems.count
+        }
+        return changed
+    }
+
+    private func mergeIntoMemory(_ item: VaultItem) {
+        if let position = allItems.firstIndex(where: { $0.id == item.id }) {
+            guard case .login(var login) = allItems[position].content, case .login(let other) = item.content else { return }
+            for passkey in other.passkeys where !login.passkeys.contains(where: { $0.credentialID == passkey.credentialID }) {
+                login.passkeys.append(passkey)
+            }
+            allItems[position].content = .login(login)
+        } else {
+            allItems.append(item)
+        }
+    }
+
     // MARK: - Backups
 
     /// The vault file as it is on disk (everything encrypted): an exported backup.
