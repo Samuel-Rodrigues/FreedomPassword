@@ -1,3 +1,4 @@
+#if os(iOS)
 import Observation
 import UIKit
 import UniformTypeIdentifiers
@@ -37,3 +38,4 @@ final class ClipboardManager {
         feedback = nil
     }
 }
+#endif

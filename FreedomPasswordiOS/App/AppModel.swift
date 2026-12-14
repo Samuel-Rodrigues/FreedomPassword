@@ -16,6 +16,7 @@ final class AppModel {
     @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var lastActivationSync = Date.distantPast
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var identityUpdate: Task<Void, Never>?
 
     init() {
         let location = VaultLocation.standard
@@ -39,6 +40,7 @@ final class AppModel {
             if phase != .unlocked { self?.confirmationGate.reset() }
             self?.updateSync()
         }
+        observeItemsForAutoFill()
         observers.append(NotificationCenter.default.addObserver(
             forName: AppDelegate.remoteNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -52,6 +54,30 @@ final class AppModel {
         #if DEBUG
         if DemoVault.isOn { try? await DemoVault.fill(session) }
         #endif
+    }
+
+    /// Refreshes the AutoFill suggestions whenever the decrypted items change (unlock, edits, sync), a second
+    /// after the last change.
+    private func observeItemsForAutoFill() {
+        withObservationTracking {
+            _ = session.items
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.scheduleIdentityUpdate()
+                self.observeItemsForAutoFill()
+            }
+        }
+    }
+
+    private func scheduleIdentityUpdate() {
+        guard session.isUnlocked else { return }
+        identityUpdate?.cancel()
+        identityUpdate = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, self.session.isUnlocked else { return }
+            await CredentialIdentities.update(from: self.session.items)
+        }
     }
 
     func updateSync() {

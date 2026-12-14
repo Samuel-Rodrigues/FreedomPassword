@@ -140,6 +140,23 @@ scripts/instalar.sh --abrir
 - Tela coberta fora de primeiro plano e durante gravação/espelhamento (`sceneCaptureState`); bloqueio ao sair do app
   conforme `lockOnLeaveSeconds` (0 = na hora). QR codes: VisionKit `DataScannerViewController` ou foto (`QRCodeReader`).
 
+## AutoFill no iPhone (etapa 5, parte 2)
+- Alvo `FreedomPasswordAutoFill` (app extension `com.samuelrodrigues.FreedomPassword.AutoFill`, embutida no app do iPhone;
+  pastas `FreedomPasswordAutoFill/` + `Shared/`). Info em `Config/AutoFill-iOS-Info.plist` (senhas e códigos 2FA);
+  entitlements `Config/FreedomPasswordAutoFill.entitlements` (AutoFill, App Group, grupo de Keychain compartilhado).
+- A extensão abre o cofre do App Group (Face ID ou senha mestra), sugere os logins do site e devolve usuário/senha
+  ou o código (iOS 18+). Nunca sincroniza nem grava o cofre. Sem preenchimento sem interação
+  (`userInteractionRequired`).
+- `DomainMatcher` (FreedomCore): mesmo host ou subdomínio por rótulos inteiros; `www.` ignorado; parecidos
+  (`banco.com.golpe.net`, `falsobanco.com`) nunca casam.
+- O app mantém as sugestões do teclado (`ASCredentialIdentityStore`, `CredentialIdentities`): só site, usuário e ID do
+  item, atualizadas 1 s depois de qualquer mudança com o cofre aberto.
+- Para testar no simulador: crie um cofre de teste no app (o demo não fica no App Group), ative em Ajustes › Geral ›
+  Preenchimento Automático e Senhas, abra uma página de login no Safari e toque em "Senhas" acima do teclado.
+- Ícone do iPhone: `icon-1024.png` quadrado, sem transparência, gerado do ícone do Mac (fundo = coluna do degradê, escudo
+  ampliado). O SpringBoard guarda o ícone em cache: para ver um ícone novo, desinstale e instale de novo.
+- Build para o aparelho precisa de uma conta Apple logada no Xcode (Ajustes › Contas) para o perfil ganhar o AutoFill.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

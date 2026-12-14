@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Observation
 
@@ -77,3 +78,4 @@ final class ClipboardManager {
         feedback = nil
     }
 }
+#endif

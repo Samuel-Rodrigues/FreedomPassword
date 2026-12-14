@@ -1,3 +1,4 @@
+import AuthenticationServices
 import FreedomCore
 import SwiftUI
 
@@ -11,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.hideFromScreenCapture) private var hideWhenCaptured = true
     @AppStorage(SettingsKey.syncEnabled) private var syncEnabled = true
     @State private var biometricError: String?
+    @State private var autoFillEnabled: Bool?
     @State private var sheet: Sheet?
 
     private enum Sheet: String, Identifiable {
@@ -40,6 +42,28 @@ struct SettingsView: View {
                     }
                     Toggle("Ocultar ao gravar ou espelhar a tela", isOn: $hideWhenCaptured)
                         .tint(Color.fpAccent)
+                }
+                Section {
+                    HStack {
+                        Text("Situação")
+                        Spacer()
+                        Text(autoFillEnabled == true ? "Ativado" : (autoFillEnabled == false ? "Desativado" : "…"))
+                            .foregroundStyle(autoFillEnabled == true ? Color.fpSuccess : .secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    if autoFillEnabled == false {
+                        if #available(iOS 18.0, *) {
+                            Button("Abrir os ajustes de preenchimento") {
+                                ASSettingsHelper.openCredentialProviderAppSettings { _ in }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Preenchimento automático")
+                } footer: {
+                    Text("Para preencher senhas e códigos no Safari, em apps e no Chrome: Ajustes do iPhone › Geral › "
+                         + "Preenchimento Automático e Senhas › ative o Freedom Password. As sugestões acima do teclado "
+                         + "mostram só o site e o usuário; a senha só sai do cofre depois do \(Biometry.name) ou da senha mestra.")
                 }
                 Section {
                     Toggle("Sincronizar com o iCloud", isOn: $syncEnabled)
@@ -76,6 +100,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Ajustes")
+            .task { autoFillEnabled = await CredentialIdentities.isEnabled }
             .sheet(item: $sheet) { which in
                 NavigationStack {
                     switch which {
