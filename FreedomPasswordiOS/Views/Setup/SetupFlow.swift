@@ -124,6 +124,7 @@ struct SetupFlow: View {
                 Text("Criar o meu cofre").frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.borderedProminent)
+                .tint(Color.fpAccent)
             Button("Procurar no iCloud de novo") { step = .looking }.frame(minHeight: 44)
         }
         .padding(Spacing.xl)
@@ -162,6 +163,7 @@ private struct OpenCloudVaultView: View {
             if session.touchIDAvailable {
                 Section {
                     Toggle("Desbloquear com \(Biometry.name)", isOn: $useBiometrics)
+                        .tint(Color.fpAccent)
                 }
             }
             Section {
@@ -280,6 +282,7 @@ private struct SecretKeyStep: View {
                     .accessibilityLabel("Chave Secreta")
                 Button(action: onContinue) { Text("Continuar").frame(maxWidth: .infinity, minHeight: 50) }
                     .buttonStyle(.borderedProminent)
+                .tint(Color.fpAccent)
             }
             .padding(Spacing.xl)
         }
@@ -316,6 +319,7 @@ private struct KitStep: View {
             }
             Section {
                 Toggle("Guardei o Kit de Emergência em lugar seguro", isOn: $stored)
+                    .tint(Color.fpAccent)
             }
             Section {
                 Button { session.finishSetup() } label: {

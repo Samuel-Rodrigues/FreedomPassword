@@ -13,6 +13,9 @@ struct FreedomPasswordiOSApp: App {
                 .environment(model.session)
                 .environment(model.clipboard)
                 .environment(model.cloudSync)
+                // Text, icons and the tab bar use the text variant of the vault blue (contrast in dark mode);
+                // filled buttons set `Color.fpAccent` themselves.
+                .tint(Color.fpAccentText)
                 .task { await model.start() }
         }
         .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(to: phase) }

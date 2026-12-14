@@ -25,7 +25,7 @@ struct UnlockView: View {
             if showPassword || !canUseBiometrics {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     FieldLabel(text: "Senha mestra")
-                    PasswordField(title: "Senha mestra", text: $password)
+                    PasswordField(title: "Senha mestra", text: $password, boxed: true)
                         .focused($focused)
                         .onSubmit(unlock)
                     if session.secretKeyMissing {
@@ -50,6 +50,7 @@ struct UnlockView: View {
                             .frame(maxWidth: .infinity, minHeight: 50)
                     }
                     .buttonStyle(.borderedProminent)
+                .tint(Color.fpAccent)
                     .disabled(isWorking)
                     Button("Usar a senha mestra") {
                         showPassword = true
@@ -65,6 +66,7 @@ struct UnlockView: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                     }
                     .buttonStyle(.borderedProminent)
+                .tint(Color.fpAccent)
                     .disabled(isWorking || password.isEmpty)
                     if canUseBiometrics {
                         Button("Usar \(Biometry.name)") { unlockWithBiometrics() }.frame(minHeight: 44)

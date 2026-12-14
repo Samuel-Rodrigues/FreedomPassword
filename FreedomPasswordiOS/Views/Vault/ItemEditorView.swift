@@ -43,6 +43,7 @@ struct ItemEditorView: View {
                 }
                 Section {
                     Toggle("Item sensível", isOn: $draft.requiresConfirmation)
+                        .tint(Color.fpAccent)
                 } footer: {
                     Text("Pede \(Biometry.name) antes de mostrar, copiar ou editar os segredos deste item.")
                 }

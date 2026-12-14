@@ -161,6 +161,16 @@ struct ItemDetailView: View {
                 Spacer()
                 Text("\(remaining) s").font(.subheadline.monospacedDigit())
                     .foregroundStyle(remaining <= 5 ? Color.fpWarning : .secondary)
+                ZStack {
+                    Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(remaining) / CGFloat(max(totp.period, 1)))
+                        .stroke(remaining <= 5 ? Color.fpWarning : Color.fpAccentText,
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 20, height: 20)
+                .accessibilityHidden(true)
                 if item.requiresConfirmation {
                     Button {
                         if hidden { protect(item, "mostrar o código 2FA") { revealed.insert("2fa") } } else { revealed.remove("2fa") }

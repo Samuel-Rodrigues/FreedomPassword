@@ -23,19 +23,13 @@ final class ClipboardManager {
         UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]], options: options)
 
         task?.cancel()
+        // The system clears the item on its own (expiration date): the notice only needs to be seen, not to stay
+        // over the content for the whole minute.
         feedback = Feedback(message: message, secondsLeft: seconds > 0 ? seconds : nil)
         task = Task { [weak self] in
-            if seconds > 0 {
-                for remaining in stride(from: seconds - 1, through: 0, by: -1) {
-                    try? await Task.sleep(for: .seconds(1))
-                    guard !Task.isCancelled, let self else { return }
-                    self.feedback = remaining == 0 ? nil : Feedback(message: message, secondsLeft: remaining)
-                }
-            } else {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled else { return }
-                self?.feedback = nil
-            }
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.feedback = nil
         }
     }
 

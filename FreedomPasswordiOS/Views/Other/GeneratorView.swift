@@ -42,9 +42,13 @@ struct GeneratorView: View {
                         Text("Comprimento: \(recipe.length)").monospacedDigit()
                     }
                     Toggle("Maiúsculas (A–Z)", isOn: $recipe.includeUppercase)
+                        .tint(Color.fpAccent)
                     Toggle("Números (0–9)", isOn: $recipe.includeDigits)
+                        .tint(Color.fpAccent)
                     Toggle("Símbolos (! @ # …)", isOn: $recipe.includeSymbols)
+                        .tint(Color.fpAccent)
                     Toggle("Evitar caracteres parecidos", isOn: $recipe.avoidAmbiguous)
+                        .tint(Color.fpAccent)
                 case .passphrase:
                     Stepper(value: $recipe.wordCount, in: PasswordRecipe.wordCountRange) {
                         Text("Palavras: \(recipe.wordCount)").monospacedDigit()
@@ -56,7 +60,9 @@ struct GeneratorView: View {
                         Text("Sublinhado ( _ )").tag("_")
                     }
                     Toggle("Iniciais maiúsculas", isOn: $recipe.capitalizeWords)
+                        .tint(Color.fpAccent)
                     Toggle("Incluir um número", isOn: $recipe.includeNumber)
+                        .tint(Color.fpAccent)
                 }
             }
             Section {

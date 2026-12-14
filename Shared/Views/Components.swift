@@ -6,7 +6,8 @@ import SwiftUI
 
 // Design tokens (docs/DESIGN.md §2, §4). Colors come from the asset catalog; no hex in views.
 extension Color {
-    static let fpAccent = Color.accentColor
+    // The asset itself, not `accentColor` (which follows the current `.tint`).
+    static let fpAccent = Color("AccentColor")
 }
 
 enum Spacing {
@@ -48,6 +49,8 @@ struct PasswordField: View {
     let title: String
     @Binding var text: String
     var prompt: String? = nil
+    /// iPhone only: draw its own rounded background (outside a Form). In a Form the row is the field.
+    var boxed = false
     @State private var isRevealed = false
 
     var body: some View {
@@ -60,7 +63,12 @@ struct PasswordField: View {
                     SecureField(title, text: $text, prompt: prompt.map { Text($0) })
                 }
             }
+            #if os(macOS)
             .textFieldStyle(.roundedBorder)
+            #else
+            .textFieldStyle(.plain)
+            .textInputAutocapitalization(.never)
+            #endif
             .labelsHidden()
             .autocorrectionDisabled()
 
@@ -68,12 +76,25 @@ struct PasswordField: View {
                 isRevealed.toggle()
             } label: {
                 Image(systemName: isRevealed ? "eye.slash" : "eye")
+                    #if os(macOS)
                     .frame(width: 20)
+                    #else
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    #endif
             }
             .buttonStyle(.borderless)
             .help(isRevealed ? "Ocultar senha" : "Mostrar senha")
             .accessibilityLabel(isRevealed ? "Ocultar senha" : "Mostrar senha")
         }
+        #if os(iOS)
+        .padding(.leading, boxed ? Spacing.md : 0)
+        .background {
+            if boxed {
+                RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .secondarySystemBackground))
+            }
+        }
+        #endif
     }
 }
 

@@ -29,6 +29,7 @@ struct SettingsView: View {
                                 biometricError = nil
                                 do { try session.setTouchID(enabled: enabled) } catch { biometricError = error.localizedDescription }
                             }))
+                            .tint(Color.fpAccent)
                         if let biometricError { InlineError(message: biometricError) }
                     }
                     Picker("Bloquear ao sair do app", selection: $lockOnLeave) {
@@ -38,14 +39,21 @@ struct SettingsView: View {
                         ForEach(SettingsKey.clipboardChoices, id: \.self) { Text(Self.clipboardLabel($0)).tag($0) }
                     }
                     Toggle("Ocultar ao gravar ou espelhar a tela", isOn: $hideWhenCaptured)
+                        .tint(Color.fpAccent)
                 }
                 Section {
                     Toggle("Sincronizar com o iCloud", isOn: $syncEnabled)
+                        .tint(Color.fpAccent)
+                        .disabled(!SyncConfig.isAllowed)
                         .onChange(of: syncEnabled) { _, _ in model.updateSync() }
-                    LabeledContent("Situação") {
-                        Label(cloudSync.status.title, systemImage: cloudSync.status.symbolName)
-                            .foregroundStyle(cloudSync.status.detail == nil ? Color.secondary : Color.fpWarning)
+                    HStack {
+                        Text("Situação")
+                        Spacer()
+                        Image(systemName: cloudSync.status.symbolName).accessibilityHidden(true)
+                        Text(cloudSync.status.title)
                     }
+                    .foregroundStyle(cloudSync.status.detail == nil ? Color.secondary : Color.fpWarning)
+                    .accessibilityElement(children: .combine)
                     if let detail = cloudSync.status.detail { InlineError(message: detail) }
                     if let warning = cloudSync.securityWarning { InlineError(message: warning) }
                     Button("Sincronizar agora") { Task { await cloudSync.syncNow() } }

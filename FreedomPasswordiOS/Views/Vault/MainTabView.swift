@@ -25,7 +25,10 @@ struct CopyToast: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let feedback = clipboard.feedback {
-                    Label(CopyFeedbackStrip.text(for: feedback), systemImage: "checkmark.circle.fill")
+                    HStack(spacing: Spacing.sm) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.fpSuccess)
+                        Text(CopyFeedbackStrip.text(for: feedback))
+                    }
                         .font(.subheadline)
                         .monospacedDigit()
                         .padding(.horizontal, Spacing.lg)
