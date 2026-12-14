@@ -122,8 +122,9 @@ struct VaultSessionTests {
         try session.toggleFavorite(id: item.id)
         #expect(session.items.first?.isFavorite == true)
 
-        try session.delete(id: item.id)
+        try session.moveToTrash(id: item.id)
         #expect(session.items.isEmpty)
+        #expect(session.trashedItems.map(\.id) == [item.id])
     }
 
     @Test func savingWhileLockedFails() async throws {

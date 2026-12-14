@@ -13,8 +13,14 @@ struct VaultListView: View {
     @State private var errorMessage: String?
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
 
+    @State private var confirmEmptyTrash = false
+
     private var results: [VaultItem] {
-        ItemQuery.results(session.items, selection: filter, search: search, order: order, findings: session.findings)
+        if filter == .trash {
+            return ItemQuery.results(session.trashedItems, selection: .trash, search: search, order: .modified)
+                .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        }
+        return ItemQuery.results(session.items, selection: filter, search: search, order: order, findings: session.findings)
     }
 
     var body: some View {
@@ -24,11 +30,107 @@ struct VaultListView: View {
                     emptyState
                 } else {
                     List(results) { item in
+                        if item.isInTrash {
+                            trashedRow(item)
+                        } else {
+                            liveRow(item)
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle(filter == .all ? "Cofre" : filter.title)
+            .searchable(text: $search, prompt: "Buscar")
+            .toolbar { toolbar }
+            .navigationDestination(for: UUID.self) { id in
+                ItemDetailView(itemID: id)
+            }
+            .sheet(item: $editor) { request in
+                ItemEditorView(request: request) { item in try session.save(item) }
+            }
+            .confirmationDialog("Apagar “\(pendingDelete?.title ?? "")” de vez?",
+                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                                titleVisibility: .visible, presenting: pendingDelete) { item in
+                Button("Apagar de vez", role: .destructive) { deletePermanently(item) }
+            } message: { _ in
+                Text("O item sai do cofre em todos os aparelhos e não pode ser restaurado.")
+            }
+            .confirmationDialog("Esvaziar Itens apagados?", isPresented: $confirmEmptyTrash, titleVisibility: .visible) {
+                Button("Apagar \(session.trashedItems.count) \(session.trashedItems.count == 1 ? "item" : "itens") de vez",
+                       role: .destructive) {
+                    do { try session.emptyTrash() } catch { errorMessage = error.localizedDescription }
+                }
+            } message: {
+                Text("Os itens saem do cofre em todos os aparelhos e não podem ser restaurados.")
+            }
+            .alert("Não foi possível salvar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK") {}
+            } message: { Text(errorMessage ?? "") }
+            .copyToast()
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if filter == .trash && !results.isEmpty {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Esvaziar", role: .destructive) { confirmEmptyTrash = true }
+                    .tint(Color.fpDanger)
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Picker("Mostrar", selection: $filter) {
+                    Label("Todos", systemImage: "square.stack").tag(SidebarSelection.all)
+                    Label("Favoritos", systemImage: "star").tag(SidebarSelection.favorites)
+                    ForEach(ItemKind.allCases, id: \.self) { kind in
+                        Label(kind.pluralName, systemImage: kind.symbolName).tag(SidebarSelection.kind(kind))
+                    }
+                    Label("Itens apagados (\(session.trashedItems.count))", systemImage: "trash").tag(SidebarSelection.trash)
+                }
+                Picker("Ordenar por", selection: $order) {
+                    ForEach(ItemSortOrder.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            } label: {
+                Label("Filtrar", systemImage: "line.3.horizontal.decrease.circle")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                ForEach(ItemKind.allCases, id: \.self) { kind in
+                    Button { editor = .new(kind) } label: { Label(kind.newItemTitle, systemImage: kind.symbolName) }
+                }
+            } label: {
+                Label("Novo item", systemImage: "plus")
+            }
+        }
+    }
+
+    private func trashedRow(_ item: VaultItem) -> some View {
+        NavigationLink(value: item.id) { ItemRowView(item: item, note: TrashText.short(item)) }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) { pendingDelete = item } label: {
+                    Label("Apagar de vez", systemImage: "trash.slash")
+                }
+                .tint(Color.fpDanger)
+            }
+            .swipeActions(edge: .leading) {
+                Button { restore(item) } label: { Label("Restaurar", systemImage: "arrow.uturn.backward") }
+                    .tint(Color.fpAccent)
+            }
+            .contextMenu {
+                Button { restore(item) } label: { Label("Restaurar", systemImage: "arrow.uturn.backward") }
+                Button(role: .destructive) { pendingDelete = item } label: { Label("Apagar de vez", systemImage: "trash.slash") }
+            }
+    }
+
+    private func liveRow(_ item: VaultItem) -> some View {
                         NavigationLink(value: item.id) { ItemRowView(item: item) }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { pendingDelete = item } label: {
-                                    Label("Excluir", systemImage: "trash")
+                                Button(role: .destructive) { moveToTrash(item) } label: {
+                                    Label("Apagar", systemImage: "trash")
                                 }
+                                .tint(Color.fpDanger)
                                 Button { toggleFavorite(item) } label: {
                                     Label(item.isFavorite ? "Desfavoritar" : "Favoritar",
                                           systemImage: item.isFavorite ? "star.slash" : "star")
@@ -44,57 +146,6 @@ struct VaultListView: View {
                                 }
                             }
                             .contextMenu { contextMenu(item) }
-                    }
-                    .listStyle(.insetGrouped)
-                }
-            }
-            .navigationTitle(filter == .all ? "Cofre" : filter.title)
-            .searchable(text: $search, prompt: "Buscar")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Mostrar", selection: $filter) {
-                            Label("Todos", systemImage: "square.stack").tag(SidebarSelection.all)
-                            Label("Favoritos", systemImage: "star").tag(SidebarSelection.favorites)
-                            ForEach(ItemKind.allCases, id: \.self) { kind in
-                                Label(kind.pluralName, systemImage: kind.symbolName).tag(SidebarSelection.kind(kind))
-                            }
-                        }
-                        Picker("Ordenar por", selection: $order) {
-                            ForEach(ItemSortOrder.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                    } label: {
-                        Label("Filtrar", systemImage: "line.3.horizontal.decrease.circle")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(ItemKind.allCases, id: \.self) { kind in
-                            Button { editor = .new(kind) } label: { Label(kind.newItemTitle, systemImage: kind.symbolName) }
-                        }
-                    } label: {
-                        Label("Novo item", systemImage: "plus")
-                    }
-                }
-            }
-            .navigationDestination(for: UUID.self) { id in
-                ItemDetailView(itemID: id)
-            }
-            .sheet(item: $editor) { request in
-                ItemEditorView(request: request) { item in try session.save(item) }
-            }
-            .confirmationDialog("Excluir “\(pendingDelete?.title ?? "")”?",
-                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible, presenting: pendingDelete) { item in
-                Button("Excluir", role: .destructive) { delete(item) }
-            } message: { _ in
-                Text("O item sai do cofre em todos os aparelhos.")
-            }
-            .alert("Não foi possível salvar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK") {}
-            } message: { Text(errorMessage ?? "") }
-            .copyToast()
-        }
     }
 
     @ViewBuilder
@@ -107,6 +158,9 @@ struct VaultListView: View {
             } actions: {
                 Button(kind.newItemTitle) { editor = .new(kind) }
             }
+        } else if filter == .trash {
+            ContentUnavailableView("Nenhum item apagado", systemImage: "trash",
+                                   description: Text("Itens apagados ficam aqui por 30 dias, e dá para restaurá-los. Depois saem do cofre."))
         } else {
             ContentUnavailableView {
                 Label(filter == .favorites ? "Nenhum favorito" : "O cofre está vazio",
@@ -142,7 +196,7 @@ struct VaultListView: View {
         Button { toggleFavorite(item) } label: {
             Label(item.isFavorite ? "Desfavoritar" : "Favoritar", systemImage: item.isFavorite ? "star.slash" : "star")
         }
-        Button(role: .destructive) { pendingDelete = item } label: { Label("Excluir", systemImage: "trash") }
+        Button(role: .destructive) { moveToTrash(item) } label: { Label("Apagar", systemImage: "trash") }
     }
 
     private func copyPassword(_ item: VaultItem) {
@@ -156,8 +210,17 @@ struct VaultListView: View {
         do { try session.toggleFavorite(id: item.id) } catch { errorMessage = error.localizedDescription }
     }
 
-    private func delete(_ item: VaultItem) {
-        do { try session.delete(id: item.id) } catch { errorMessage = error.localizedDescription }
+    private func moveToTrash(_ item: VaultItem) {
+        do { try session.moveToTrash(id: item.id) } catch { errorMessage = error.localizedDescription }
+        path.removeAll { $0 == item.id }
+    }
+
+    private func restore(_ item: VaultItem) {
+        do { try session.restore(id: item.id) } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func deletePermanently(_ item: VaultItem) {
+        do { try session.deletePermanently(id: item.id) } catch { errorMessage = error.localizedDescription }
         path.removeAll { $0 == item.id }
     }
 }
@@ -177,13 +240,17 @@ enum EditorRequest: Identifiable {
 struct ItemRowView: View {
     let item: VaultItem
     var reason: String?
+    /// Plain secondary line instead of the subtitle (trash: "Apagado em … · 29 dias para sair").
+    var note: String?
 
     var body: some View {
         HStack(spacing: Spacing.md) {
             ItemIcon(kind: item.kind, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? "Sem título" : item.title).lineLimit(1)
-                if let reason {
+                if let note {
+                    Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                } else if let reason {
                     Label(reason, systemImage: "exclamationmark.triangle")
                         .font(.subheadline).foregroundStyle(Color.fpWarning).lineLimit(1)
                 } else {

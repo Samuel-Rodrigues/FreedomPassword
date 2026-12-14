@@ -86,8 +86,10 @@ struct CloudIntegrationTests {
         #expect(onA.password == "senha-2")
         #expect(onA.passwordHistory.map(\.password) == ["senha-1"])
 
-        // A deletes; B fetches.
-        try a.delete(id: correio.id)
+        // A sends an item to the trash: B gets it in the trash too. A empties the trash: it leaves B as well.
+        try a.moveToTrash(id: correio.id)
+        #expect(await converge([syncA, syncB]) { b.item(id: correio.id)?.isInTrash == true })
+        try a.emptyTrash()
         #expect(await converge([syncA, syncB]) { b.item(id: correio.id) == nil })
 
         // Conflict: both edit the same item before syncing; the later edit (B) wins, A's password is kept.

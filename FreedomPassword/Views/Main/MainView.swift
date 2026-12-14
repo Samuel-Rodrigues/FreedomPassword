@@ -14,10 +14,15 @@ struct MainView: View {
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
     @State private var editor: EditorRequest?
     @State private var pendingDelete: VaultItem?
+    @State private var confirmEmptyTrash = false
     @State private var errorMessage: String?
 
     private var results: [VaultItem] {
-        ItemQuery.results(session.items, selection: sidebar ?? .all, search: search, order: order, findings: session.findings)
+        if sidebar == .trash {
+            return ItemQuery.results(session.trashedItems, selection: .trash, search: search, order: .modified)
+                .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        }
+        return ItemQuery.results(session.items, selection: sidebar ?? .all, search: search, order: order, findings: session.findings)
     }
 
     private var selectedItem: VaultItem? { session.item(id: selectedID) }
@@ -39,7 +44,13 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
             Group {
-                if let item = selectedItem {
+                if let item = selectedItem, item.isInTrash {
+                    VStack(spacing: 0) {
+                        TrashedItemBanner(item: item, handler: handler)
+                        Divider()
+                        ItemDetailView(item: item, handler: handler)
+                    }
+                } else if let item = selectedItem {
                     ItemDetailView(item: item, handler: handler)
                 } else {
                     ContentUnavailableView(
@@ -74,15 +85,28 @@ struct MainView: View {
             }
         }
         .confirmationDialog(
-            "Excluir “\(pendingDelete?.title ?? "")”?",
+            "Apagar “\(pendingDelete?.title ?? "")” de vez?",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
             titleVisibility: .visible,
             presenting: pendingDelete
         ) { item in
-            Button("Excluir", role: .destructive) { delete(item) }
+            Button("Apagar de vez", role: .destructive) { deletePermanently(item) }
             Button("Cancelar", role: .cancel) {}
         } message: { _ in
-            Text("O item sai do cofre. Os backups anteriores ainda o têm.")
+            Text("O item sai do cofre em todos os aparelhos e não pode ser restaurado. Os backups anteriores ainda o têm.")
+        }
+        .confirmationDialog(
+            "Esvaziar Itens apagados?",
+            isPresented: $confirmEmptyTrash,
+            titleVisibility: .visible
+        ) {
+            Button("Apagar \(session.trashedItems.count) \(session.trashedItems.count == 1 ? "item" : "itens") de vez", role: .destructive) {
+                perform { try session.emptyTrash() }
+                selectedID = nil
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Os itens saem do cofre em todos os aparelhos e não podem ser restaurados.")
         }
         .alert("Não foi possível salvar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK") {}
@@ -102,8 +126,8 @@ struct MainView: View {
         .onChange(of: sidebar) { _, _ in
             if let selectedID, !results.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
         }
-        .onChange(of: session.items) { _, items in
-            if let selectedID, !items.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
+        .onChange(of: session.allItems) { _, _ in
+            if let selectedID, !results.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
         }
     }
 
@@ -113,8 +137,19 @@ struct MainView: View {
         let gate = model.confirmationGate
         return ItemHandler(
             new: { editor = .new($0) },
-            edit: { item in gate.perform(for: item, reason: "editar “\(item.title)”") { editor = .edit(item) } },
-            delete: { pendingDelete = $0 },
+            edit: { item in
+                guard !item.isInTrash else { return } // restore first
+                gate.perform(for: item, reason: "editar “\(item.title)”") { editor = .edit(item) }
+            },
+            delete: { item in
+                if item.isInTrash {
+                    pendingDelete = item
+                } else {
+                    moveToTrash(item)
+                }
+            },
+            restore: { item in perform { try session.restore(id: item.id) } },
+            emptyTrash: { confirmEmptyTrash = true },
             toggleFavorite: { item in perform { try session.toggleFavorite(id: item.id) } },
             copyPassword: { item in
                 if case .login(let login) = item.content, !login.password.isEmpty {
@@ -148,7 +183,7 @@ struct MainView: View {
         return ItemActions(
             newItem: handler.new,
             focusSearch: { isSearchFocused = true },
-            edit: item.map { item in { handler.edit(item) } },
+            edit: item.flatMap { $0.isInTrash ? nil : $0 }.map { item in { handler.edit(item) } },
             delete: item.map { item in { handler.delete(item) } },
             toggleFavorite: item.map { item in { handler.toggleFavorite(item) } },
             copyPassword: login?.password.isEmpty == false ? item.map { item in { handler.copyPassword(item) } } : nil,
@@ -169,8 +204,13 @@ struct MainView: View {
         clipboard.copy(value, message: message, isSecret: isSecret, clearAfter: seconds)
     }
 
-    private func delete(_ item: VaultItem) {
-        perform { try session.delete(id: item.id) }
+    private func moveToTrash(_ item: VaultItem) {
+        perform { try session.moveToTrash(id: item.id) }
+        if selectedID == item.id { selectedID = nil }
+    }
+
+    private func deletePermanently(_ item: VaultItem) {
+        perform { try session.deletePermanently(id: item.id) }
         if selectedID == item.id { selectedID = nil }
     }
 
@@ -187,7 +227,10 @@ struct MainView: View {
 struct ItemHandler {
     var new: (ItemKind) -> Void
     var edit: (VaultItem) -> Void
+    /// Live item: to the trash. Trashed item: asks, then deletes for good.
     var delete: (VaultItem) -> Void
+    var restore: (VaultItem) -> Void
+    var emptyTrash: () -> Void
     var toggleFavorite: (VaultItem) -> Void
     var copyPassword: (VaultItem) -> Void
     var copyUsername: (VaultItem) -> Void
@@ -217,5 +260,43 @@ private struct SearchModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.searchable(text: $text, isPresented: $isFocused, placement: .sidebar, prompt: "Buscar")
+    }
+}
+
+/// On top of a trashed item's detail: when it was deleted, when it leaves, restore or delete now.
+private struct TrashedItemBanner: View {
+    let item: VaultItem
+    let handler: ItemHandler
+
+    var body: some View {
+        HStack(spacing: Spacing.md) {
+            Image(systemName: "trash")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Em Itens apagados").font(.headline)
+                Text(Self.detail(item)).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Apagar de vez…", role: .destructive) { handler.delete(item) }
+            Button("Restaurar") { handler.restore(item) }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.fpAccent)
+        }
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, Spacing.md)
+        .background(.bar)
+    }
+
+    static func detail(_ item: VaultItem) -> String {
+        let deleted = item.deletedAt.map { "Apagado em \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Apagado"
+        guard let days = Trash.daysLeft(for: item) else { return deleted }
+        let left = switch days {
+        case 0: "sai do cofre hoje"
+        case 1: "sai do cofre amanhã"
+        default: "sai do cofre em \(days) dias"
+        }
+        return "\(deleted) · \(left)"
     }
 }

@@ -22,7 +22,9 @@ struct ItemListView: View {
             } else {
                 List(selection: $selection) {
                     ForEach(items) { item in
-                        ItemRow(item: item, reason: issue.flatMap { findings.reason(for: $0, item: item.id) })
+                        ItemRow(item: item, reason: sidebar == .trash
+                                    ? TrashText.short(item)
+                                    : issue.flatMap { findings.reason(for: $0, item: item.id) })
                             .tag(item.id)
                             .contextMenu { contextMenu(for: item) }
                     }
@@ -42,6 +44,12 @@ struct ItemListView: View {
         }
         .navigationTitle(sidebar.title)
         .toolbar {
+            if sidebar == .trash && !items.isEmpty {
+                ToolbarItem {
+                    Button("Esvaziar…", role: .destructive) { handler.emptyTrash() }
+                        .help("Apagar de vez todos os itens apagados")
+                }
+            }
             ToolbarItem {
                 Menu {
                     Picker("Ordenar por", selection: $order) {
@@ -72,6 +80,10 @@ struct ItemListView: View {
                 }
             case .watchtower(let issue):
                 watchtowerEmptyState(issue)
+            case .trash:
+                ContentUnavailableView(
+                    "Nenhum item apagado", systemImage: "trash",
+                    description: Text("Itens apagados ficam aqui por 30 dias, e dá para restaurá-los. Depois saem do cofre."))
             case .favorites:
                 ContentUnavailableView(
                     "Nenhum favorito", systemImage: "star",
@@ -117,6 +129,17 @@ struct ItemListView: View {
 
     @ViewBuilder
     private func contextMenu(for item: VaultItem) -> some View {
+        if item.isInTrash {
+            Button("Restaurar") { handler.restore(item) }
+            Divider()
+            Button("Apagar de vez…", role: .destructive) { handler.delete(item) }
+        } else {
+            liveContextMenu(for: item)
+        }
+    }
+
+    @ViewBuilder
+    private func liveContextMenu(for item: VaultItem) -> some View {
         Button("Editar") { handler.edit(item) }
         if case .login(let login) = item.content {
             if !login.username.isEmpty {
@@ -128,9 +151,10 @@ struct ItemListView: View {
         }
         Button(item.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos") { handler.toggleFavorite(item) }
         Divider()
-        Button("Excluir…", role: .destructive) { handler.delete(item) }
+        Button("Mover para Itens apagados", role: .destructive) { handler.delete(item) }
     }
 }
+
 
 struct ItemRow: View {
     let item: VaultItem

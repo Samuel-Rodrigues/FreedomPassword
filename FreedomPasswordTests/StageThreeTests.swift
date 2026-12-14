@@ -75,7 +75,7 @@ struct StageThreeTests {
                                   findings: session.findings).map(\.title) == ["A", "B"])
         #expect(session.findings.reason(for: .reused, item: a.id) == "Repetida em 2 itens")
 
-        try session.delete(id: b.id)
+        try session.moveToTrash(id: b.id)
         #expect(session.watchtower.reused.isEmpty)
     }
 

@@ -14,6 +14,17 @@ struct ItemDetailView: View {
     var body: some View {
         if let item {
             List {
+                if item.isInTrash {
+                    Section {
+                        Button {
+                            try? session.restore(id: item.id)
+                        } label: {
+                            Label("Restaurar", systemImage: "arrow.uturn.backward")
+                        }
+                    } footer: {
+                        Text(TrashText.short(item))
+                    }
+                }
                 header(item)
                 fieldsSection(item)
                 notesSection(item)
@@ -28,8 +39,10 @@ struct ItemDetailView: View {
             .listStyle(.insetGrouped)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Editar") { protect(item, "editar") { editing = .edit(item) } }
+                if !item.isInTrash {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Editar") { protect(item, "editar") { editing = .edit(item) } }
+                    }
                 }
             }
             .sheet(item: $editing) { request in

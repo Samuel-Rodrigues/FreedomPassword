@@ -24,6 +24,12 @@ struct FreedomPasswordApp: App {
         }
         .windowResizability(.contentSize)
 
+        Window("Backup do cofre", id: BackupView.windowID) {
+            BackupView()
+                .environment(model.session)
+        }
+        .windowResizability(.contentSize)
+
         Window("Importar do 1Password", id: OnePasswordImportView.windowID) {
             OnePasswordImportView()
                 .environment(model.session)
@@ -91,7 +97,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(actions?.copyOneTimeCode == nil)
             Divider()
-            Button("Excluir…") { actions?.delete?() }
+            Button("Mover para Itens apagados") { actions?.delete?() }
                 .keyboardShortcut(.delete)
                 .disabled(actions?.delete == nil)
         }
@@ -106,6 +112,7 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .importExport) {
             OpenImportButton(session: session)
+            OpenBackupButton(session: session)
         }
     }
 }
@@ -127,6 +134,17 @@ private struct OpenImportButton: View {
 
     var body: some View {
         Button("Importar do 1Password…") { openWindow(id: OnePasswordImportView.windowID) }
+            .disabled(!session.isUnlocked)
+    }
+}
+
+/// Opens the "Backup do cofre" window (export or restore; only with the vault unlocked).
+private struct OpenBackupButton: View {
+    let session: VaultSession
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Backup do cofre…") { openWindow(id: BackupView.windowID) }
             .disabled(!session.isUnlocked)
     }
 }

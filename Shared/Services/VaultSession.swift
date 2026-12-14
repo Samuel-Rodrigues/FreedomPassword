@@ -35,9 +35,15 @@ final class VaultSession {
     private(set) var phase: Phase = .loading {
         didSet { if phase != oldValue { onPhaseChange?(phase) } }
     }
-    /// Decrypted items; empty unless unlocked.
-    private(set) var items: [VaultItem] = [] {
+    /// Every decrypted item, trash included; empty unless unlocked.
+    private(set) var allItems: [VaultItem] = [] {
         didSet { watchtower = Watchtower.analyze(items) }
+    }
+    /// Live items: what lists, search, Watchtower and AutoFill see.
+    var items: [VaultItem] { allItems.filter { !$0.isInTrash } }
+    /// "Itens apagados", most recently deleted first.
+    var trashedItems: [VaultItem] {
+        allItems.filter(\.isInTrash).sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
     /// Weak and reused passwords among `items`.
     private(set) var watchtower = Watchtower.Report()
@@ -148,7 +154,7 @@ final class VaultSession {
 
     func finishSetup() {
         guard vault != nil else { return }
-        items = []
+        allItems = []
         phase = .unlocked
     }
 
@@ -208,7 +214,7 @@ final class VaultSession {
         guard phase == .unlocked else { return }
         vault = nil
         unlockKey = nil
-        items = []
+        allItems = []
         breaches = nil
         breachCheckedAt = nil
         unreadableItemCount = 0
@@ -228,7 +234,7 @@ final class VaultSession {
         }
         vault = opened
         unlockKey = key
-        items = decrypted
+        allItems = decrypted
         unreadableItemCount = failures
         phase = .unlocked
     }
@@ -242,7 +248,7 @@ final class VaultSession {
         item.modifiedAt = now
         // A changed login password goes to the item's history.
         if case .login(let newLogin) = item.content,
-           let existing = items.first(where: { $0.id == item.id }),
+           let existing = allItems.first(where: { $0.id == item.id }),
            case .login(let oldLogin) = existing.content {
             item.content = .login(oldLogin.recordingPasswordChange(to: newLogin, at: now))
         }
@@ -256,18 +262,18 @@ final class VaultSession {
         }
         try write(newFile)
         onLocalChange?(.item(item.id))
-        if let position = items.firstIndex(where: { $0.id == item.id }) {
-            if case .login(let old) = items[position].content, case .login(let new) = item.content,
+        if let position = allItems.firstIndex(where: { $0.id == item.id }) {
+            if case .login(let old) = allItems[position].content, case .login(let new) = item.content,
                old.password != new.password {
                 breaches?[item.id] = nil // the old result no longer applies
             }
-            items[position] = item
+            allItems[position] = item
         } else {
-            items.append(item)
+            allItems.append(item)
         }
     }
 
-    /// Adds many new items (an import) with a single write of the vault.
+    /// Adds many new allItems (an import) with a single write of the vault.
     func addImported(_ newItems: [VaultItem], now: Date = .now) throws {
         guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         var added: [VaultItem] = []
@@ -278,28 +284,84 @@ final class VaultSession {
         }
         guard !added.isEmpty else { return }
         try write(newFile)
-        items.append(contentsOf: added)
+        allItems.append(contentsOf: added)
         for item in added { onLocalChange?(.item(item.id)) }
     }
 
-    func delete(id: VaultItem.ID) throws {
+    /// Sends an item to "Itens apagados" (synced like any edit). It leaves for good after `Trash.retention`.
+    func moveToTrash(id: VaultItem.ID, now: Date = .now) throws {
+        guard var item = allItems.first(where: { $0.id == id }), !item.isInTrash else { return }
+        item.deletedAt = now
+        try save(item, now: now)
+        breaches?[id] = nil
+    }
+
+    /// Brings an item back from the trash.
+    func restore(id: VaultItem.ID, now: Date = .now) throws {
+        guard var item = allItems.first(where: { $0.id == id }), item.isInTrash else { return }
+        item.deletedAt = nil
+        try save(item, now: now)
+    }
+
+    /// Deletes every trashed item for good (here and in iCloud).
+    func emptyTrash() throws {
+        for item in trashedItems { try deletePermanently(id: item.id) }
+    }
+
+    /// Deletes for good the trashed items whose 30 days are over. Run after sync starts, so the deletions go out.
+    func purgeExpiredTrash(now: Date = .now) throws {
+        for item in Trash.expired(allItems, now: now) { try deletePermanently(id: item.id) }
+    }
+
+    // MARK: - Backups
+
+    /// The vault file as it is on disk (everything encrypted): an exported backup.
+    func backupData() throws -> Data {
+        guard let file, phase == .unlocked else { throw SessionError.notUnlocked }
+        return try file.encoded()
+    }
+
+    /// Opens the items of a backup. A backup of this vault opens with the vault key already in memory (it does not
+    /// change with the master password); a backup of another vault needs its master password and Secret Key.
+    func items(inBackup backup: VaultFile, password: String? = nil, secretKeyText: String? = nil) async throws -> [VaultItem] {
+        guard phase == .unlocked else { throw SessionError.notUnlocked }
+        let opener: UnlockedVault
+        if backup.header.vaultID == file?.header.vaultID, let vault {
+            opener = vault
+        } else {
+            guard let password, let secretKeyText else { throw SessionError.secretKeyMissing }
+            let secretKey = try SecretKey(string: secretKeyText)
+            let header = backup.header
+            try header.validate()
+            do {
+                opener = try await Task.detached(priority: .userInitiated) {
+                    try UnlockedVault.unlock(header: header, password: password, secretKey: secretKey)
+                }.value
+            } catch FreedomCoreError.wrongPasswordOrSecretKey {
+                throw SessionError.wrongPasswordOrSecretKey
+            }
+        }
+        return backup.items.compactMap { try? opener.open($0) }
+    }
+
+    func deletePermanently(id: VaultItem.ID) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         onLocalChange?(.deletion(id))
-        items.removeAll { $0.id == id }
+        allItems.removeAll { $0.id == id }
         breaches?[id] = nil
     }
 
     func toggleFavorite(id: VaultItem.ID) throws {
-        guard var item = items.first(where: { $0.id == id }) else { return }
+        guard var item = allItems.first(where: { $0.id == id }) else { return }
         item.isFavorite.toggle()
         try save(item, now: item.modifiedAt)
     }
 
     func item(id: VaultItem.ID?) -> VaultItem? {
         guard let id else { return nil }
-        return items.first { $0.id == id }
+        return allItems.first { $0.id == id }
     }
 
     // MARK: - Watchtower
@@ -326,7 +388,7 @@ final class VaultSession {
         touchIDEnabled = biometrics.isEnabled(vaultID: vaultID)
     }
 
-    /// Re-wraps the vault key for a new master password; the items are not re-encrypted.
+    /// Re-wraps the vault key for a new master password; the allItems are not re-encrypted.
     func changeMasterPassword(current: String, new: String) async throws {
         guard let vault, let file, phase == .unlocked else { throw SessionError.notUnlocked }
         let header = file.header
@@ -417,12 +479,12 @@ final class VaultSession {
         }
         // Replay of an older, genuine version (e.g. a password already changed): the date inside the ciphertext
         // cannot be forged, so refuse anything older than what this Mac has, and send ours back.
-        if let local = items.first(where: { $0.id == record.id }), remote.modifiedAt < local.modifiedAt, !localPending {
+        if let local = allItems.first(where: { $0.id == record.id }), remote.modifiedAt < local.modifiedAt, !localPending {
             Log.sync.notice("Rejected an older version of an item from iCloud")
             return true
         }
 
-        if let index, localPending, let local = items.first(where: { $0.id == record.id }) {
+        if let index, localPending, let local = allItems.first(where: { $0.id == record.id }) {
             let outcome = SyncMerge.resolve(local: local, remote: remote)
             if outcome.needsUpload {
                 let version = max(newFile.items[index].version, record.version) + 1
@@ -445,12 +507,19 @@ final class VaultSession {
         return false
     }
 
-    func applyRemoteDeletion(id: UUID) throws {
+    /// A record deleted in iCloud. A live item goes to the trash here (and back to iCloud as a trashed item), so a
+    /// deletion from another device, or from someone with access to the iCloud account, can be undone for 30
+    /// days. An item already in the trash is deleted for good (another device emptied the trash or purged it).
+    func applyRemoteDeletion(id: UUID, now: Date = .now) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         guard newFile.items.contains(where: { $0.id == id }) else { return }
+        if let item = allItems.first(where: { $0.id == id }), !item.isInTrash {
+            try moveToTrash(id: id, now: now)
+            return
+        }
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
-        items.removeAll { $0.id == id }
+        allItems.removeAll { $0.id == id }
         breaches?[id] = nil
     }
 
@@ -481,14 +550,14 @@ final class VaultSession {
     }
 
     private func replaceDecrypted(_ item: VaultItem) {
-        if let position = items.firstIndex(where: { $0.id == item.id }) {
-            if case .login(let old) = items[position].content, case .login(let new) = item.content,
+        if let position = allItems.firstIndex(where: { $0.id == item.id }) {
+            if case .login(let old) = allItems[position].content, case .login(let new) = item.content,
                old.password != new.password {
                 breaches?[item.id] = nil
             }
-            items[position] = item
+            allItems[position] = item
         } else {
-            items.append(item)
+            allItems.append(item)
         }
     }
 

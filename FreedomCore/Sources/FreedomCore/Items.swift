@@ -173,6 +173,8 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var isFavorite: Bool
     /// Sensitive item: showing, copying or editing its secrets asks for Touch ID (or the Mac password) first.
     public var requiresConfirmation: Bool
+    /// When the item went to the trash ("Itens apagados"); nil for a live item. See `Trash`.
+    public var deletedAt: Date?
     public var content: ItemContent
 
     public init(
@@ -184,17 +186,19 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         self.modifiedAt = createdAt
         self.isFavorite = isFavorite
         self.requiresConfirmation = requiresConfirmation
+        self.deletedAt = nil
         self.content = content
     }
 
     public var title: String { content.title }
+    public var isInTrash: Bool { deletedAt != nil }
     public var kind: ItemKind { content.kind }
 
     private enum CodingKeys: String, CodingKey {
-        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, content
+        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, content
     }
 
-    /// `requiresConfirmation` came in 0.4.1: items written before decode with it off.
+    /// `requiresConfirmation` came in 0.4.1 and `deletedAt` in 0.6: items written before decode with them off.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -202,6 +206,7 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         modifiedAt = try container.decode(Date.self, forKey: .modifiedAt)
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         requiresConfirmation = try container.decodeIfPresent(Bool.self, forKey: .requiresConfirmation) ?? false
+        deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
         content = try container.decode(ItemContent.self, forKey: .content)
     }
 }

@@ -67,6 +67,8 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
     case favorites
     case kind(ItemKind)
     case watchtower(WatchtowerIssue)
+    /// "Itens apagados": the list is built from `VaultSession.trashedItems`.
+    case trash
 
     var title: String {
         switch self {
@@ -74,6 +76,7 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
         case .favorites: "Favoritos"
         case .kind(let kind): kind.pluralName
         case .watchtower(let issue): issue.title
+        case .trash: "Itens apagados"
         }
     }
 
@@ -83,6 +86,7 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
         case .favorites: item.isFavorite
         case .kind(let kind): item.kind == kind
         case .watchtower(let issue): findings.ids(for: issue).contains(item.id)
+        case .trash: item.isInTrash
         }
     }
 }

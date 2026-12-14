@@ -146,8 +146,12 @@ struct ApplyRemoteTests {
         let item = VaultItem.login("Some")
         try a.save(item)
         try b.applyRemote(try #require(a.encryptedItem(id: item.id)), localPending: false)
+        // First a live item goes to the trash (it can still be restored)…
         try b.applyRemoteDeletion(id: item.id)
         #expect(b.items.isEmpty)
+        #expect(b.trashedItems.map(\.id) == [item.id])
+        // …then the deletion of a trashed item (emptied elsewhere) removes it.
+        try b.applyRemoteDeletion(id: item.id)
         #expect(b.encryptedItem(id: item.id) == nil)
     }
 
@@ -205,7 +209,7 @@ struct ApplyRemoteTests {
         a.onLocalChange = { changes.append($0) }
         let item = VaultItem.login("X")
         try a.save(item)
-        try a.delete(id: item.id)
+        try a.deletePermanently(id: item.id)
         try await a.changeMasterPassword(current: Self.password, new: "outra senha mestra comprida")
         #expect(changes == [.item(item.id), .deletion(item.id), .header])
     }

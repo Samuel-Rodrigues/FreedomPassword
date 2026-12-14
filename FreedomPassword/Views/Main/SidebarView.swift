@@ -21,6 +21,11 @@ struct SidebarView: View {
                     watchtowerRow(issue)
                 }
             }
+            Section {
+                Label("Itens apagados", systemImage: "trash")
+                    .badge(session.trashedItems.count)
+                    .tag(SidebarSelection.trash)
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {

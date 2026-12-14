@@ -179,6 +179,18 @@ scripts/instalar.sh --abrir
   `VaultSession.addImported` grava tudo de uma vez. Janela `OnePasswordImportView` (Arquivo › Importar do 1Password…).
 - Debug: `-debugImportFile <caminho>` abre a janela já com o arquivo (use com `-debugDemoVault YES`).
 
+## Itens apagados e backup (0.6)
+- `VaultItem.deletedAt` (decodeIfPresent). `VaultSession.allItems` tem tudo; `items` só os vivos (listas, busca,
+  Vigilância, AutoFill); `trashedItems` a lixeira. `moveToTrash`/`restore` salvam o item (sincroniza como edição);
+  `deletePermanently`/`emptyTrash` apagam o registro; `purgeExpiredTrash` (30 dias, `Trash.retention`) roda no
+  desbloqueio, depois de a sincronização começar.
+- Exclusão vinda do iCloud: item vivo vai para a lixeira e volta ao iCloud como item apagado; item já na lixeira é
+  apagado de vez (sem laço). Protege contra quem apague registros pela conta do iCloud.
+- Versões antigas (≤ 0.5) ignoram `deletedAt` e mostram itens apagados como vivos: atualize todos os aparelhos juntos.
+- Backup = o próprio `cofre.fpvault` (criptografado). `VaultSession.items(inBackup:)` abre com a chave do cofre atual
+  (mesmo `vaultID`, mesmo depois de trocar a senha) ou com senha + Chave Secreta de outro cofre; `BackupRestorePlan`
+  devolve só os itens que não estão mais no cofre. Janela `BackupView` (Arquivo › Backup do cofre…).
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

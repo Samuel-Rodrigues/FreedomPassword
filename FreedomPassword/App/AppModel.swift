@@ -70,6 +70,8 @@ final class AppModel {
         session.onPhaseChange = { [weak self] phase in
             if phase != .unlocked { self?.confirmationGate.reset() }
             self?.updateSync()
+            // After sync starts, so the deletions reach iCloud.
+            if phase == .unlocked { try? self?.session.purgeExpiredTrash() }
         }
         let identitySync = CredentialIdentitySync(session: session)
         identitySync.start()

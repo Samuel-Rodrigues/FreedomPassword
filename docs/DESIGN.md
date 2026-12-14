@@ -367,3 +367,14 @@ gravado antes da confirmação (guia UI UX Pro Max: confirmação antes de açã
    notas, arquivados e anexos não importados. Botão "Importar N itens" (desativado se não houver nada novo).
 3. **Concluído:** "N itens importados" em verde, aviso de que o arquivo continua no disco, "Mover o arquivo para o Lixo"
    (principal) ou "Manter o arquivo". Depois do Lixo: lembrar de esvaziar o Lixo e apagar outras cópias.
+
+## 15. Itens apagados e backup do cofre (0.6)
+
+- **Itens apagados:** apagar não pede confirmação (dá para desfazer); o item vai para "Itens apagados" (Mac: última
+  seção da barra lateral, com contagem; iPhone: no menu de filtro). Linhas mostram "Apagado em 14 de dez. · sai em 29
+  dias". No Mac, o detalhe ganha uma faixa no topo com "Restaurar" (principal) e "Apagar de vez…"; no iPhone, uma seção
+  "Restaurar" no topo e deslizar para restaurar (esquerda) ou apagar de vez (direita, vermelho). "Esvaziar…" na barra de
+  ferramentas. Apagar de vez e esvaziar pedem confirmação, porque não têm volta.
+- **Backup do cofre** (Mac, Arquivo › Backup do cofre…): dois cartões, "Exportar backup" (cópia criptografada do cofre)
+  e "Restaurar de um backup" (com atalho para os backups automáticos). Backup de outro cofre pede senha mestra e Chave
+  Secreta; o resumo lista os itens que voltam e diz quantos ainda estão no cofre ou na lixeira.
