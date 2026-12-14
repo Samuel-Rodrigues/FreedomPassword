@@ -92,7 +92,8 @@ scripts/instalar.sh --abrir
   venha `-debugSyncZone <nome>` (zona `Teste-<nome>-Cofre-…`).
 - Instalação: `scripts/instalar.sh` arquiva e exporta com **Developer ID** (`Config/ExportOptions-DeveloperID.plist`,
   iCloud de **produção**, hardened runtime no Release). Debug e testes usam o ambiente de desenvolvimento. O esquema de
-  produção é publicado no CloudKit Console e depois disso **só pode ganhar campos**.
+  produção foi publicado em 14/12/2026 pelo CloudKit Console (tipos `VaultHeader` e `VaultItem`, índices padrão, papéis
+  padrão) e daqui para frente **só pode ganhar campos** (nunca remover nem mudar o tipo de um campo).
 - Assinatura: `CODE_SIGN_ENTITLEMENTS = Config/FreedomPassword.entitlements` (CloudKit + push); todo `xcodebuild`
   precisa de `-allowProvisioningUpdates`. O app instalado e o Debug têm o mesmo bundle ID: o controle de apps (computer
   use) não distingue as duas cópias — para ver a cópia de teste, capture a janela pelo PID (`screencapture -l`).
