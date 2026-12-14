@@ -30,9 +30,11 @@ function show(screen) {
   for (const name of SCREENS) $(name).hidden = name !== screen;
   $("tabs").hidden = !["list", "generator"].includes(screen);
   $("lock").hidden = !["list", "item", "generator"].includes(screen);
-  $("tab-logins").toggleAttribute("aria-current", screen !== "generator");
-  if (screen === "generator") $("tab-generator").setAttribute("aria-current", "page");
-  else $("tab-generator").removeAttribute("aria-current");
+  const onGenerator = screen === "generator";
+  for (const [tab, active] of [["tab-logins", !onGenerator], ["tab-generator", onGenerator]]) {
+    if (active) $(tab).setAttribute("aria-current", "page");
+    else $(tab).removeAttribute("aria-current");
+  }
 }
 
 function toast(text, ok = true) {
