@@ -1,0 +1,193 @@
+# Freedom Password — Design System (macOS)
+
+Gerado com a skill **UI UX Pro Max** (busca `--design-system` "password manager security productivity desktop app",
+densidade 7, variância 2, movimento 2, mais buscas de `color`, `product`, `ux` e `--stack swiftui`) e adaptado às
+Human Interface Guidelines do macOS. O iPhone vai adaptar este documento na etapa 5.
+
+Prévia visual (canvas, privado): https://claude.ai/artifact/3u3uKwhP9FbWpZNsXCkz5U
+
+## 1. Direção
+
+| Item | Resultado da skill | Como fica no app nativo |
+|---|---|---|
+| Padrão | *App Shell: sidebar + lista filtrável + painel de detalhe*; prioriza velocidade de leitura e teclado | `NavigationSplitView` de três colunas |
+| Estilo | **Minimalismo e estilo suíço** (+ "Accessible & Ethical") — limpo, funcional, alto contraste, grade, sem decoração | Controles nativos, poucos elementos de cor, hierarquia pela tipografia |
+| Paleta | "Azul-cofre + verde-seguro + neutro escuro" | Azul-cofre como cor de destaque; verde só para estados de segurança; superfícies do sistema |
+| Tipografia | Plus Jakarta Sans (fonte web) | **SF Pro** (fonte do sistema) e **SF Mono** para segredos — ver §3 |
+| Evitar | Decoração em excesso; indicador só por cor | Todo estado tem ícone + texto, além da cor |
+
+O que **não** se aplica de um app nativo (vem do lado web da skill): fontes do Google, GSAP, breakpoints de 375–1440 px,
+`cursor-pointer`. A regra equivalente no Mac é seguir os controles do sistema.
+
+## 2. Cores
+
+As superfícies (janela, sidebar, listas, campos) usam as **cores semânticas do sistema**, para respeitar modo claro/escuro,
+"Aumentar contraste" e a cor de destaque do material da sidebar. Só estes tokens são do app (Asset Catalog, variantes
+claro/escuro). Nenhuma view usa hex direto: sempre `Color.fpAccent`, `Color.fpSuccess` etc.
+
+| Token | Uso | Claro | Escuro | Contraste medido |
+|---|---|---|---|---|
+| `fpAccent` (= `AccentColor`) | Botão principal, seleção, foco, ícone do app | `#1E3A5F` | `#3D6A9E` | branco sobre ele: 11,5:1 / 5,6:1 |
+| `fpAccentText` | Links, ícones com tinta, valor em destaque | `#1E3A5F` | `#8DB4E2` | 10,6:1 sobre `#F5F5F7` / 6,7:1 sobre `#2A2A2A` |
+| `fpSuccess` | Senha forte, "Copiado", cofre seguro | `#047857` | `#34D399` | 5,0:1 / 7,5:1 |
+| `fpWarning` | Senha razoável, aviso | `#B45309` | `#FBBF24` | 4,6:1 / 8,6:1 |
+| `fpDanger` | Senha fraca, erro, excluir | `#B91C1C` | `#F87171` | 5,9:1 / 5,2:1 |
+| Texto secundário | Rótulos, metadados | `.secondary` do sistema | `.secondary` do sistema | — |
+
+- Texto normal sempre ≥ 4,5:1 nos dois modos; ícones e bordas com significado ≥ 3:1.
+- O verde original da skill (`#059669`) tem só 3,8:1 no claro; foi escurecido para `#047857`.
+- O azul-cofre `#1E3A5F` some no fundo escuro (1,3:1); por isso o modo escuro tem variantes próprias.
+
+## 3. Tipografia
+
+Fonte do sistema com os **estilos de texto** do SwiftUI (`.title2`, `.headline`, `.body`, `.callout`, `.caption`), que
+acompanham o tamanho de texto do sistema. Sem fontes embutidas (regra de "sem dependências" e consistência com o macOS).
+
+| Papel | Estilo |
+|---|---|
+| Título do item no detalhe | `.title2.weight(.semibold)` |
+| Título de tela (assistente, desbloqueio) | `.largeTitle.weight(.bold)` |
+| Linha da lista: título / subtítulo | `.body` / `.callout` + `.secondary` |
+| Rótulo de campo | `.caption` + `.secondary`, sempre visível (nunca só placeholder) |
+| Valor de campo | `.body` |
+| Senha revelada, Chave Secreta, código 2FA | `.body.monospaced()` (SF Mono); senha revelada com dígitos em `fpAccentText` e símbolos em `fpWarning`, para distinguir `0/O` e `l/1` |
+
+## 4. Espaçamento, forma e ícones
+
+- **Ritmo de 4/8 pt**: `xs 4`, `sm 8`, `md 12`, `lg 16`, `xl 24`, `xxl 32`. Margem do painel de detalhe: 24.
+- **Cantos**: 6 pt em campos e cartões pequenos, 10 pt em blocos (cartão de campos do detalhe, Kit de Emergência).
+- **Ícones**: só **SF Symbols**, estilo de contorno na lista/sidebar e preenchido só para estado selecionado. Nada de emoji.
+  - Login `person.badge.key`, Nota `note.text`, Cartão `creditcard`, Favoritos `star`, Todos `square.stack`,
+    Bloquear `lock`, Copiar `doc.on.doc`, Revelar `eye` / `eye.slash`, Gerar `wand.and.stars`, Touch ID `touchid`.
+- Ícone do item na lista: 28 pt, dentro de um quadrado arredondado com a cor do tipo em 15% de opacidade
+  (Login azul, Nota amarelo, Cartão verde do sistema), sempre acompanhado do texto.
+- Sem sombras, exceto as do próprio sistema (sheets, popovers).
+
+## 5. Movimento
+
+- Mínimo: transições do sistema e `.animation(.easeOut(duration: 0.2))` só em mudanças de estado (revelar senha,
+  "Copiado"). Nada de animação contínua.
+- Com **Reduzir movimento** ligado, troca por fade ou nenhuma animação (`@Environment(\.accessibilityReduceMotion)`).
+
+## 6. Componentes
+
+| Componente | Regras |
+|---|---|
+| **Campo de senha** | `SecureField` com botão de olho (`eye`/`eye.slash`) com `accessibilityLabel` "Mostrar senha"/"Ocultar senha". Aceita colar e preenchimento de outros gerenciadores (regra de *autenticação acessível* da skill). |
+| **Medidor de força** | 4 segmentos + rótulo em texto ("Fraca", "Razoável", "Boa", "Forte") + dica ("Use 4 palavras ou mais"). A cor nunca é o único sinal. |
+| **Linha de campo no detalhe** | Rótulo em cima, valor embaixo; ao passar o mouse aparecem os botões "Copiar" (e "Revelar" se for secreto). Clique no valor também copia. |
+| **Feedback de cópia** | Uma faixa discreta na base do detalhe: ✓ "Senha copiada — limpa em 60 s" com contagem; some sozinha (confirmação não crítica). |
+| **Erros** | Sempre junto ao campo, em `fpDanger` com ícone `exclamationmark.triangle`, e ficam até serem corrigidos (nunca só num aviso temporário). |
+| **Excluir** | `confirmationDialog` com o nome do item e botão destrutivo; atalho ⌘⌫. |
+| **Estados vazios** | Ícone grande do tipo + frase + botão de ação ("Nenhum login ainda" → "Novo login"). Busca sem resultado: "Nada encontrado para “x”". |
+| **Carregando** | Derivar a chave leva ~0,3 s: o botão "Desbloquear" mostra `ProgressView` pequeno e fica desativado; sem tela de carregamento. |
+| **Foco** | Anel de foco do sistema em todos os controles; ordem de tabulação = ordem visual. |
+| **Atalhos** | ⌘N novo item, ⌘F buscar, ⌘E editar, ⌘L bloquear, ⌘⇧C copiar senha, ⌘B copiar usuário, ⌘, ajustes. |
+
+## 7. Telas (macOS)
+
+### 7.1 Assistente de criação (janela de 560 × 520, sem redimensionar)
+
+Três passos com indicador "Passo 1 de 3" em texto (não só bolinhas).
+
+```
+┌──────────────────────────────────────────────────────┐
+│                      [ícone 64]                      │
+│            Crie sua senha mestra        Passo 1 de 3 │
+│  É a única senha que você vai precisar lembrar.      │
+│  Ninguém consegue recuperá-la — nem nós.             │
+│                                                      │
+│  Senha mestra                                        │
+│  [••••••••••••••••••••••••••        ] (olho)         │
+│  ▰▰▰▱  Boa · Use 4 palavras ou mais                  │
+│  Confirme a senha mestra                             │
+│  [••••••••••••••••••••••••••        ]                │
+│  ✕ As senhas não coincidem   (só depois de sair)     │
+│                                                      │
+│                                [Continuar]  (⏎)      │
+└──────────────────────────────────────────────────────┘
+```
+
+- **Passo 2 — Sua Chave Secreta**: a chave em SF Mono, grande, dentro de um bloco com cantos de 10 pt; texto
+  explicando que ela fica só neste Mac e no Kit; botão "Copiar" ausente de propósito (a chave não vai para a área de
+  transferência).
+- **Passo 3 — Kit de Emergência**: prévia do PDF, botões "Salvar PDF…" e "Imprimir…"; caixa de seleção
+  "Guardei o Kit de Emergência em lugar seguro" que habilita "Abrir o cofre".
+
+### 7.2 Desbloqueio (mesma janela principal, conteúdo substituído)
+
+```
+┌──────────────────────────────────────────────────────┐
+│                                                      │
+│                      [ícone 80]                      │
+│                   Freedom Password                   │
+│                                                      │
+│        [ Senha mestra ••••••••••     ] (olho)        │
+│        ✕ Senha mestra incorreta                      │
+│              [ Desbloquear ]   ou  [touchid]         │
+│                                                      │
+│        Usar Touch ID na próxima vez  ☐               │
+└──────────────────────────────────────────────────────┘
+```
+
+- Foco inicial no campo; ⏎ desbloqueia. Touch ID é oferecido automaticamente ao abrir se estiver ativado.
+- Erro fica abaixo do campo até a próxima tentativa; o campo é selecionado para redigitar.
+- A lista e o detalhe **não** aparecem desfocados por trás: nada do cofre é desenhado enquanto bloqueado.
+
+### 7.3 Janela principal (mín. 900 × 560)
+
+```
+┌────────────┬───────────────────────────┬───────────────────────────────────┐
+│ ⌕ Buscar   │ Logins            [+] [⇅] │ [ícone] Banco Exemplo     [Editar]│
+│            │ ───────────────────────── │         banco.example.com      ★  │
+│ COFRE      │ [👤] Banco Exemplo         │ ┌───────────────────────────────┐ │
+│ ▣ Todos 42 │      samuel@example.com    │ │ usuário                       │ │
+│ ☆ Favoritos│ [👤] Correio               │ │ samuel@example.com     [⧉]    │ │
+│            │      samuel                │ │ senha                         │ │
+│ TIPOS      │ [👤] Loja                  │ │ ••••••••••••       [👁] [⧉]   │ │
+│ 👤 Logins  │      samuel@…              │ │ site                          │ │
+│ 🗒 Notas    │                           │ │ https://banco.example.com ↗   │ │
+│ 💳 Cartões │                           │ └───────────────────────────────┘ │
+│            │                           │  Notas                            │
+│            │                           │  conta corrente                   │
+│ [🔒 Bloquear]                          │  Modificado em 13/12/2026 22:30   │
+└────────────┴───────────────────────────┴───────────────────────────────────┘
+```
+(Os pictogramas acima são só para o rascunho; no app são SF Symbols.)
+
+- **Sidebar**: seções "Cofre" (Todos, Favoritos) e "Tipos" (Logins, Notas seguras, Cartões), com contagem à direita
+  em `.secondary`; botão "Bloquear" fixo no rodapé.
+- **Lista**: ordenação por nome ou por data de modificação; busca no título, usuário e URL (filtra enquanto digita);
+  ícone do tipo + título + subtítulo (usuário, começo da nota ou final do cartão `•••• 1111`).
+- **Detalhe**: cabeçalho com ícone 40 pt, título e domínio; campos num bloco agrupado; notas abaixo; metadados no rodapé
+  em `.caption`. Campos vazios não aparecem.
+- **Barra de ferramentas**: "Novo item" (menu com os três tipos), busca, "Editar", "Excluir" (no menu de contexto e ⌘⌫).
+
+### 7.4 Editor de item (sheet de 520 pt de largura)
+
+- `Form` agrupado (`.formStyle(.grouped)`), rótulos visíveis, campo de senha com olho e botão "Gerar" (o gerador
+  completo chega na etapa 3; aqui gera uma senha aleatória de 20 caracteres).
+- URLs como lista editável ("Adicionar site").
+- Cartão: número com espaços a cada 4 dígitos ao exibir; validade como dois menus (mês/ano).
+- Botões "Cancelar" (esc) e "Salvar" (⌘S / ⏎), "Salvar" desativado enquanto o título estiver vazio, com o motivo
+  mostrado embaixo do campo.
+
+### 7.5 Ajustes (`Settings` com abas, 480 pt)
+
+- **Segurança**: bloquear após inatividade (1, 5, 15, 30 min, 1 h, nunca), bloquear ao bloquear a tela, bloquear ao
+  dormir, limpar área de transferência após (30 s, 60 s, 2 min, nunca), usar Touch ID.
+- **Cofre**: local do arquivo (só leitura, "Mostrar no Finder"), backups (quantos guardar, "Abrir pasta de backups"),
+  "Trocar senha mestra…", "Gerar novo Kit de Emergência…".
+
+## 8. Checklist antes de entregar cada tela (da skill, adaptado)
+
+- [ ] Só SF Symbols, um estilo por nível; ícones decorativos com `.accessibilityHidden(true)`.
+- [ ] Botões só com ícone têm `accessibilityLabel` e `.help()` (dica ao passar o mouse).
+- [ ] Contraste conferido no modo claro **e** no escuro, e com "Aumentar contraste".
+- [ ] Funciona com o maior tamanho de texto do sistema, sem cortar.
+- [ ] Reduzir movimento respeitado.
+- [ ] Tudo alcançável pelo teclado, ordem de foco = ordem visual, anel de foco visível.
+- [ ] Nenhum estado indicado só por cor.
+- [ ] Erros junto ao campo e persistentes; confirmação antes de excluir.
+- [ ] Campos de senha aceitam colar.
+- [ ] Tokens de cor em todo lugar, nada de hex nas views.
