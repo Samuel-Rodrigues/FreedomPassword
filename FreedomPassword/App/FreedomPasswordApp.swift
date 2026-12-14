@@ -24,6 +24,12 @@ struct FreedomPasswordApp: App {
         }
         .windowResizability(.contentSize)
 
+        Window("Importar do 1Password", id: OnePasswordImportView.windowID) {
+            OnePasswordImportView()
+                .environment(model.session)
+        }
+        .windowResizability(.contentSize)
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -98,6 +104,9 @@ struct AppCommands: Commands {
             Divider()
             OpenGeneratorButton()
         }
+        CommandGroup(replacing: .importExport) {
+            OpenImportButton(session: session)
+        }
     }
 }
 
@@ -108,5 +117,16 @@ private struct OpenGeneratorButton: View {
     var body: some View {
         Button("Gerador de senhas…") { openWindow(id: PasswordGeneratorView.windowID) }
             .keyboardShortcut("g", modifiers: [.command, .shift])
+    }
+}
+
+/// Opens the 1Password import window (only with the vault unlocked).
+private struct OpenImportButton: View {
+    let session: VaultSession
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Importar do 1Password…") { openWindow(id: OnePasswordImportView.windowID) }
+            .disabled(!session.isUnlocked)
     }
 }

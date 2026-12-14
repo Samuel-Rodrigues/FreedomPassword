@@ -354,3 +354,16 @@ foco visível, ordem de tabulação igual à visual, estado vazio com sugestão)
   busca sem resultado → "Tente o nome do site, do serviço ou o usuário".
 - **Ajustes › Segurança › Preenchimento automático:** situação (Ativado em verde / Desativado), botão para os Ajustes
   do Sistema (macOS 15+) e o caminho por extenso no rodapé.
+
+## 14. Importar do 1Password (só no Mac)
+
+Janela própria de 520 pt (Arquivo › Importar do 1Password…, só com o cofre aberto). Fluxo em três passos, nada é
+gravado antes da confirmação (guia UI UX Pro Max: confirmação antes de ação irreversível, mensagem de sucesso curta).
+
+1. **Como exportar:** passos numerados (1Password › Arquivo › Exportar › formato 1PUX), aviso em amarelo de que o arquivo
+   exportado não é criptografado, "Escolher arquivo .1pux…" (botão principal).
+2. **Resumo:** nome do arquivo e dos cofres; três blocos (Logins, Cartões, Notas seguras) com o número de itens novos;
+   linhas com ícone para o que muda: repetidos pulados, itens sensíveis que vão pedir Touch ID, outros tipos virando
+   notas, arquivados e anexos não importados. Botão "Importar N itens" (desativado se não houver nada novo).
+3. **Concluído:** "N itens importados" em verde, aviso de que o arquivo continua no disco, "Mover o arquivo para o Lixo"
+   (principal) ou "Manter o arquivo". Depois do Lixo: lembrar de esvaziar o Lixo e apagar outras cópias.

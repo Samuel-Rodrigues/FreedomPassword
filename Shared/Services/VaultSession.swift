@@ -267,6 +267,21 @@ final class VaultSession {
         }
     }
 
+    /// Adds many new items (an import) with a single write of the vault.
+    func addImported(_ newItems: [VaultItem], now: Date = .now) throws {
+        guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        var added: [VaultItem] = []
+        for var item in newItems where !newFile.items.contains(where: { $0.id == item.id }) {
+            item.modifiedAt = now
+            newFile.items.append(try vault.seal(item, version: 1))
+            added.append(item)
+        }
+        guard !added.isEmpty else { return }
+        try write(newFile)
+        items.append(contentsOf: added)
+        for item in added { onLocalChange?(.item(item.id)) }
+    }
+
     func delete(id: VaultItem.ID) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         newFile.items.removeAll { $0.id == id }

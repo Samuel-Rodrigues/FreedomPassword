@@ -170,6 +170,15 @@ scripts/instalar.sh --abrir
 - Builds assinados precisam de conta Apple no Xcode. Para só compilar: `-derivedDataPath build/unsigned
   CODE_SIGNING_ALLOWED=NO` (e `test` do mesmo jeito).
 
+## Importar do 1Password (Mac)
+- `FreedomCore/OnePasswordImport`: lê o `export.data` do `.1pux` (JSON). Login (001) e Senha (005) → login com usuário,
+  senha, sites, 2FA (`totp`), histórico e campos extras nas notas; Cartão (002) → cartão; Nota (003) → nota; o resto →
+  nota segura com todos os campos (banco, passaporte, SSN, API, SSH e cripto com `requiresConfirmation`). Arquivados
+  e anexos ficam de fora (só contados). `newItems` pula o que já está no cofre (login: sites + usuário + senha).
+- `OnePasswordFile` abre o zip com `/usr/bin/unzip -p … export.data`, direto na memória (nada vai para o disco).
+  `VaultSession.addImported` grava tudo de uma vez. Janela `OnePasswordImportView` (Arquivo › Importar do 1Password…).
+- Debug: `-debugImportFile <caminho>` abre a janela já com o arquivo (use com `-debugDemoVault YES`).
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.
