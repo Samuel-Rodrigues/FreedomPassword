@@ -378,3 +378,57 @@ gravado antes da confirmação (guia UI UX Pro Max: confirmação antes de açã
 - **Backup do cofre** (Mac, Arquivo › Backup do cofre…): dois cartões, "Exportar backup" (cópia criptografada do cofre)
   e "Restaurar de um backup" (com atalho para os backups automáticos). Backup de outro cofre pede senha mestra e Chave
   Secreta; o resumo lista os itens que voltam e diz quantos ainda estão no cofre ou na lixeira.
+
+## 16. Extensão do Chrome (etapa 6)
+
+Prévia: quadro "Freedom Password — layouts", linha "Extensão do Chrome" (6 telas). Feita com a skill UI UX Pro Max:
+foco visível em todo controle (anel de 2 px `#3D6A9E`), caminho completo pelo teclado (↑↓, Enter, Esc), rótulos de
+acessibilidade em todo botão só com ícone, mostrar/ocultar senha, avisos que somem em 3–5 s, contraste ≥ 4,5:1.
+
+### 16.1 Como funciona (o cofre nunca vai para o Chrome)
+
+```
+Chrome: extensão (Manifest V3, JS puro, sem dependências)
+   │  chrome.runtime.connectNative — o Chrome só deixa a extensão com o ID fixo do Freedom Password abrir
+   ▼
+FreedomPasswordBridge (ajudante dentro do Freedom Password.app; o Chrome o inicia)
+   │  socket local na pasta do App Group, só do usuário (0600); o app confere a assinatura de quem conecta
+   ▼
+App do Mac (cofre aberto, Touch ID, regras de site do `DomainMatcher`)
+```
+
+- **O que a extensão pede e recebe:** a lista de logins para o site da aba (título, usuário, se tem 2FA). O site vem do
+  próprio Chrome (URL da aba), nunca do que a página diz. A senha só sai quando você escolhe "Preencher" ou "Copiar";
+  itens sensíveis pedem Touch ID antes. Nada é guardado no Chrome (nem cache): fechou o popup, sumiu.
+- **Bloqueado:** a extensão nunca pede a senha mestra. "Desbloquear com Touch ID" pede ao app, que mostra o Touch ID do
+  macOS (ou abre a janela do app).
+- **Preencher:** só em campos visíveis da página principal da aba, e só se o site casa com o login (mesmas regras do
+  Safari: `banco.com.golpe.net` nunca recebe a senha de `banco.com`). Em iframes de outro domínio, não preenche.
+- **Salvar login:** depois de um envio de formulário com senha que o cofre não tem, a extensão oferece salvar.
+- **Funciona também** no Brave, Edge e Arc (mesmo mecanismo, outra pasta de registro do ajudante).
+
+### 16.2 Telas
+
+1. **Popup — bloqueado (360 × 520):** cabeçalho com ícone, nome e o site da aba; "O cofre está bloqueado",
+   "Desbloqueie no Mac. A senha mestra nunca é digitada no Chrome.", botão principal "Desbloquear com Touch ID" e
+   "Abrir o Freedom Password".
+2. **Popup — logins:** busca com foco ao abrir; seção "Para github.com" primeiro e "Todos os logins" depois; a linha
+   selecionada mostra copiar usuário, copiar senha e "Preencher" (Enter). Aviso "Senha copiada · limpa em 60 s" por
+   3 s. Abas no rodapé: Logins | Gerador (o mesmo gerador do app). Botão de cadeado no topo bloqueia o cofre.
+3. **Popup — login:** usuário, senha (oculta, com olho) e código 2FA com anel de contagem; cada um com copiar;
+   rodapé "Abrir no app" e "Preencher nesta página" (principal).
+4. **App do Mac não encontrado:** "Não foi possível falar com o app do Mac", três passos (instalar, abrir e desbloquear,
+   tentar de novo), "Tentar de novo" e "Baixar o Freedom Password".
+5. **Ícone no campo de login:** escudo de 24 px dentro da borda direita do campo de usuário/senha (some em campos com
+   menos de 120 px de largura). Clique ou ↓ abre a lista dos logins do site abaixo do campo (`role="listbox"`), com a
+   dica "↑↓ escolher · Enter preencher · Esc fechar". A lista vive num Shadow DOM fechado, para a página não ler nem
+   mudar o que mostramos.
+6. **Salvar login:** cartão no canto superior direito da página: site, usuário, senha oculta; "Agora não" e "Salvar"
+   (principal); "Nunca oferecer neste site". Se o usuário já existe com outra senha: "Atualizar a senha no Freedom
+   Password?". Some sozinho depois de 20 s sem resposta (conta como "Agora não").
+
+### 16.3 Cores e tipo
+
+Mesmos tokens do app (seção 2) em variáveis CSS, com variantes de `prefers-color-scheme` para o modo escuro; fonte do
+sistema (`-apple-system`), 14 px no corpo, 12 px em rótulos; código 2FA em monoespaçada. Sem imagens externas nem
+fontes baixadas.
