@@ -171,16 +171,37 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var createdAt: Date
     public var modifiedAt: Date
     public var isFavorite: Bool
+    /// Sensitive item: showing, copying or editing its secrets asks for Touch ID (or the Mac password) first.
+    public var requiresConfirmation: Bool
     public var content: ItemContent
 
-    public init(content: ItemContent, id: UUID = UUID(), createdAt: Date = .now, isFavorite: Bool = false) {
+    public init(
+        content: ItemContent, id: UUID = UUID(), createdAt: Date = .now, isFavorite: Bool = false,
+        requiresConfirmation: Bool = false
+    ) {
         self.id = id
         self.createdAt = createdAt
         self.modifiedAt = createdAt
         self.isFavorite = isFavorite
+        self.requiresConfirmation = requiresConfirmation
         self.content = content
     }
 
     public var title: String { content.title }
     public var kind: ItemKind { content.kind }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, content
+    }
+
+    /// `requiresConfirmation` came in 0.4.1: items written before decode with it off.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try container.decode(Date.self, forKey: .modifiedAt)
+        isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        requiresConfirmation = try container.decodeIfPresent(Bool.self, forKey: .requiresConfirmation) ?? false
+        content = try container.decode(ItemContent.self, forKey: .content)
+    }
 }

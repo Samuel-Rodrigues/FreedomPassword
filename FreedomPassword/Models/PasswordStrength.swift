@@ -14,7 +14,8 @@ nonisolated extension PasswordStrength {
         if length < PasswordStrength.minimumMasterPasswordLength {
             return "Use pelo menos \(PasswordStrength.minimumMasterPasswordLength) caracteres."
         }
-        if level == .weak { return "Senha fraca demais. Use 4 palavras ou mais, separadas por espaços." }
+        // The master password guards everything: at least "Boa" (about 4 random words).
+        if level < .good { return "Senha mestra fraca demais. Use 4 palavras ou mais, separadas por espaços." }
         return nil
     }
 }

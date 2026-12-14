@@ -61,6 +61,13 @@ private struct SyncStatusButton: View {
 
     var body: some View {
         let status = cloudSync.status
+        if let warning = cloudSync.securityWarning {
+            Label("Mudança recusada", systemImage: "exclamationmark.shield")
+                .font(.caption)
+                .foregroundStyle(Color.fpWarning)
+                .help(warning)
+                .accessibilityLabel("Aviso de segurança: \(warning)")
+        }
         Button {
             Task { await cloudSync.syncNow() }
         } label: {

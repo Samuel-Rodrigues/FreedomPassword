@@ -13,6 +13,8 @@ final class ClipboardManager {
 
     /// Marker types from nspasteboard.org, honored by the system and by clipboard history apps.
     static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    /// "Do not keep this in any clipboard history."
+    static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
     private(set) var feedback: Feedback?
 
@@ -34,6 +36,7 @@ final class ClipboardManager {
         pasteboard.setString(value, forType: .string)
         if isSecret {
             pasteboard.setData(Data(), forType: Self.concealedType)
+            pasteboard.setData(Data(), forType: Self.transientType)
         }
         ownChangeCount = pasteboard.changeCount
 

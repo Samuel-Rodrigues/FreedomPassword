@@ -33,13 +33,16 @@ enum DemoVault {
                 title: "Streaming", username: "ana@example.com", password: "123456", urls: ["https://tv.example.com"]))), -259_200),
             (VaultItem(content: .secureNote(SecureNote(
                 title: "Wi-Fi de casa", text: "Rede: CasaDaAna\nSenha: abacaxi-azul-42"))), -400_000),
+            (VaultItem(content: .secureNote(SecureNote(
+                title: "Documentos", text: "CPF: 000.000.000-00\nPassaporte: XX000000")), requiresConfirmation: true), -450_000),
             (VaultItem(content: .card(CardItem(
                 title: "Cartão de crédito", cardholderName: "ANA EXEMPLO", number: "4111111111111111",
                 expirationMonth: 7, expirationYear: 2031, securityCode: "987"))), -500_000),
         ]
         for (item, offset) in items {
             let date = now.addingTimeInterval(offset)
-            try session.save(VaultItem(content: item.content, createdAt: date, isFavorite: item.isFavorite), now: date)
+            try session.save(VaultItem(content: item.content, createdAt: date, isFavorite: item.isFavorite,
+                                       requiresConfirmation: item.requiresConfirmation), now: date)
         }
     }
 }

@@ -28,6 +28,10 @@ Requires **macOS 14 (Sonoma) or later**. Sync uses the iCloud account signed in 
 - **Watchtower**: weak, reused and breached passwords. The breach check is opt-in and uses Have I Been Pwned's k-anonymity (only the first 5 characters of each password's SHA-1 leave your Mac).
 - **iCloud sync** in your private database, item by item; conflicts keep both passwords.
 - Copied passwords are hidden from clipboard history apps and cleared after 60 seconds.
+- **Sensitive items**: showing, copying or editing their secrets asks for Touch ID (or the Mac password) first.
+- Windows are hidden from screenshots and screen sharing (can be turned off).
+- **Emergency Kit test**: check that the Secret Key on paper and your master password open the vault, without changing anything.
+- iCloud changes are checked: a vault header not signed with your vault key, an item that does not open with it, or an older version of an item sent again are all refused.
 - Auto-lock after inactivity, when the screen locks and when the Mac sleeps. Rotating local backups.
 
 ## How your data is protected

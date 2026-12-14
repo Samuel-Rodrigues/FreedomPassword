@@ -110,6 +110,26 @@ struct CloudIntegrationTests {
             #expect(login.passwordHistory.contains { $0.password == "conflito-A" })
         }
 
+        // A changes the master password: B accepts the signed header and unlocks with the new password.
+        try await a.changeMasterPassword(current: Self.password, new: "senha nova bem comprida")
+        let newHeader = try #require(a.currentHeader)
+        #expect(await converge([syncA, syncB]) { b.currentHeader == newHeader })
+
+        // Someone with access to the iCloud account swaps in a header made without the vault key: rejected.
+        let zoneID = CKRecordZone.ID(zoneName: CloudRecords.zoneName(vaultID: try #require(a.vaultID), testPrefix: prefix),
+                                     ownerName: CKCurrentUserDefaultName)
+        let database = CKContainer(identifier: CloudRecords.containerIdentifier).privateCloudDatabase
+        let serverHeader = try await database.record(for: CloudRecords.headerRecordID(zoneID: zoneID))
+        let intruder = try UnlockedVault.create(password: "senha do invasor", secretKey: .generate(),
+                                                iterations: testIterations, vaultID: try #require(a.vaultID))
+        try CloudRecords.write(header: intruder.header, mac: try intruder.headerMAC(for: intruder.header),
+                               changedAt: .now.addingTimeInterval(60), to: serverHeader)
+        _ = try await database.save(serverHeader)
+        #expect(await converge([syncB]) { syncB.securityWarning != nil })
+        #expect(b.currentHeader == newHeader)
+        b.lock()
+        try await b.unlock(password: "senha nova bem comprida")
+
         syncA.stop()
         syncB.stop()
         await Self.deleteTestZones()

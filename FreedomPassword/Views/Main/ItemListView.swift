@@ -159,6 +159,12 @@ struct ItemRow: View {
                 }
             }
             Spacer(minLength: 0)
+            if item.requiresConfirmation {
+                Image(systemName: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Sensível")
+            }
             if item.isFavorite {
                 Image(systemName: "star.fill")
                     .font(.caption)

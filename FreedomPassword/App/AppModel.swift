@@ -9,6 +9,8 @@ final class AppModel {
     let clipboard: ClipboardManager
     let cloudSync: CloudSync
     @ObservationIgnored private var autoLock: AutoLockMonitor?
+    @ObservationIgnored let windowPrivacy = WindowPrivacy()
+    @ObservationIgnored let confirmationGate = ConfirmationGate()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private var lastActivationSync = Date.distantPast
@@ -43,6 +45,7 @@ final class AppModel {
         guard !started else { return }
         started = true
         UserDefaults.standard.register(defaults: SettingsKey.defaults)
+        windowPrivacy.start()
         let monitor = AutoLockMonitor { [weak self] reason in
             guard let self, self.session.isUnlocked else { return }
             Log.app.info("Locking vault: \(reason.rawValue, privacy: .public)")
@@ -63,7 +66,10 @@ final class AppModel {
                 Task { await self.cloudSync.syncNow() }
             }
         })
-        session.onPhaseChange = { [weak self] _ in self?.updateSync() }
+        session.onPhaseChange = { [weak self] phase in
+            if phase != .unlocked { self?.confirmationGate.reset() }
+            self?.updateSync()
+        }
         if SyncConfig.isAllowed { NSApp.registerForRemoteNotifications() }
         await session.load()
         #if DEBUG

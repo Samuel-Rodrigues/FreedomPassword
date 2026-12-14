@@ -20,6 +20,7 @@ private struct SecuritySettingsView: View {
     @AppStorage(SettingsKey.lockOnScreenLock) private var lockOnScreenLock = true
     @AppStorage(SettingsKey.lockOnSleep) private var lockOnSleep = true
     @AppStorage(SettingsKey.clipboardClearSeconds) private var clipboardClearSeconds = 60
+    @AppStorage(SettingsKey.hideFromScreenCapture) private var hideFromScreenCapture = true
     @State private var touchIDError: String?
 
     var body: some View {
@@ -32,6 +33,16 @@ private struct SecuritySettingsView: View {
                 }
                 Toggle("Bloquear quando a tela for bloqueada", isOn: $lockOnScreenLock)
                 Toggle("Bloquear quando o Mac dormir", isOn: $lockOnSleep)
+            }
+            Section {
+                Toggle("Ocultar as janelas em capturas e compartilhamento de tela", isOn: $hideFromScreenCapture)
+            } header: {
+                Text("Tela")
+            } footer: {
+                Text("Capturas de tela, gravações e apps de compartilhamento mostram as janelas do Freedom Password em branco. "
+                     + "Alguns apps que capturam a tela inteira podem não respeitar isso.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
             Section("Área de transferência") {
                 Picker("Limpar senhas copiadas após", selection: $clipboardClearSeconds) {
@@ -100,6 +111,7 @@ private struct VaultSettingsView: View {
     @State private var showChangePassword = false
     @State private var showEmergencyKit = false
     @State private var showSecretKeyQR = false
+    @State private var showKitTest = false
 
     var body: some View {
         Form {
@@ -113,6 +125,9 @@ private struct VaultSettingsView: View {
                 }
                 if let detail = cloudSync.status.detail {
                     InlineError(message: detail)
+                }
+                if let warning = cloudSync.securityWarning {
+                    InlineError(message: warning)
                 }
                 Button("Mostrar Chave Secreta para outro aparelho…") { showSecretKeyQR = true }
                     .disabled(!session.isUnlocked)
@@ -159,6 +174,7 @@ private struct VaultSettingsView: View {
             Section {
                 Button("Trocar senha mestra…") { showChangePassword = true }
                 Button("Gerar novo Kit de Emergência…") { showEmergencyKit = true }
+                Button("Testar o Kit de Emergência…") { showKitTest = true }
             } header: {
                 Text("Senha mestra e Chave Secreta")
             } footer: {
@@ -173,11 +189,13 @@ private struct VaultSettingsView: View {
         .sheet(isPresented: $showChangePassword) { ChangePasswordView() }
         .sheet(isPresented: $showEmergencyKit) { EmergencyKitSheet() }
         .sheet(isPresented: $showSecretKeyQR) { SecretKeyQRSheet() }
+        .sheet(isPresented: $showKitTest) { KitTestSheet() }
         .onChange(of: session.isUnlocked) { _, unlocked in
             if !unlocked {
                 showChangePassword = false
                 showEmergencyKit = false
                 showSecretKeyQR = false
+                showKitTest = false
             }
         }
     }
@@ -311,5 +329,86 @@ private struct EmergencyKitSheet: View {
     private func pdf(_ key: SecretKey) -> Data {
         EmergencyKit.pdfData(secretKey: key, createdAt: session.createdAt ?? .now,
                              vaultPath: session.storage.location.vaultURL.path)
+    }
+}
+
+/// Recovery drill: type the Secret Key from the paper Kit and the master password, as on a new device.
+private struct KitTestSheet: View {
+    @Environment(VaultSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var secretKeyText = ""
+    @State private var password = ""
+    @State private var error: String?
+    @State private var keyError: String?
+    @State private var succeeded = false
+    @State private var isChecking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Text("Testar o Kit de Emergência").font(.title3.weight(.semibold))
+            if succeeded {
+                Label("Tudo certo: com a Chave Secreta do Kit e a sua senha mestra, o cofre abre em qualquer aparelho.",
+                      systemImage: "checkmark.shield.fill")
+                    .foregroundStyle(Color.fpSuccess)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Fechar") { dismiss() }.keyboardShortcut(.defaultAction)
+                }
+            } else {
+                Text("Digite a Chave Secreta **olhando o Kit impresso** (não copie da tela) e a senha mestra. Nada é alterado: "
+                     + "é só para ter certeza de que o Kit guardado funciona.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                FieldLabel(text: "Chave Secreta do Kit")
+                TextField("Chave Secreta", text: $secretKeyText, prompt: Text("F1-XXXXXXX-XXXXXXX-XXXXXXX-XXXXXXX"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+                if let keyError { InlineError(message: keyError) }
+                FieldLabel(text: "Senha mestra")
+                PasswordField(title: "Senha mestra", text: $password)
+                    .onSubmit(check)
+                if let error { InlineError(message: error) }
+                HStack {
+                    Spacer()
+                    Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(action: check) {
+                        HStack(spacing: Spacing.sm) {
+                            if isChecking { ProgressView().controlSize(.small) }
+                            Text("Testar")
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isChecking || secretKeyText.isEmpty || password.isEmpty)
+                }
+            }
+        }
+        .padding(Spacing.xl)
+        .frame(width: 440)
+    }
+
+    private func check() {
+        guard !isChecking, !secretKeyText.isEmpty, !password.isEmpty else { return }
+        isChecking = true
+        error = nil
+        keyError = nil
+        Task {
+            do {
+                try await session.verifyRecovery(secretKeyText: secretKeyText, password: password)
+                succeeded = true
+                password = ""
+                secretKeyText = ""
+            } catch FreedomCoreError.invalidSecretKey {
+                keyError = "Essa Chave Secreta não é válida: algum caractere foi digitado diferente do Kit."
+            } catch {
+                self.error = "Não abriu: confira a Chave Secreta do Kit e a senha mestra. Se a Chave do Kit estiver errada, "
+                    + "gere um Kit novo em Ajustes › Cofre."
+                password = ""
+            }
+            isChecking = false
+        }
     }
 }

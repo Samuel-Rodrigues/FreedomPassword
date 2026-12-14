@@ -52,6 +52,8 @@ nonisolated enum ItemFormatting {
         case .login(let login):
             return login.username.isEmpty ? (domain(of: login.urls.first) ?? "") : login.username
         case .secureNote(let note):
+            // A sensitive note shows nothing of its text until confirmed.
+            if item.requiresConfirmation { return note.text.isEmpty ? "" : "Conteúdo oculto" }
             return note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         case .card(let card):
             return maskedCardNumber(card.number)

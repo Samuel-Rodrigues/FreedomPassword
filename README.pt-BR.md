@@ -28,6 +28,10 @@ Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do 
 - **Vigilância**: senhas fracas, repetidas e vazadas. A consulta de vazamentos só acontece quando você pede e usa o k-anonimato do Have I Been Pwned (só os 5 primeiros caracteres do SHA-1 de cada senha saem do Mac).
 - **Sincronização pelo iCloud** no seu banco privado, item por item; num conflito, as duas senhas ficam guardadas.
 - Senhas copiadas ficam ocultas para apps de histórico da área de transferência e são apagadas depois de 60 segundos.
+- **Itens sensíveis**: mostrar, copiar ou editar os segredos deles pede Touch ID (ou a senha do Mac) antes.
+- Janelas ocultas em capturas de tela e compartilhamento de tela (dá para desligar).
+- **Teste do Kit de Emergência**: confere se a Chave Secreta do papel e a sua senha mestra abrem o cofre, sem mudar nada.
+- Mudanças do iCloud são conferidas: cabeçalho do cofre sem a assinatura da sua chave, item que não abre com ela ou versão antiga de um item reenviada são recusados.
 - Bloqueio automático por inatividade, ao bloquear a tela e quando o Mac dorme. Backups locais rotativos.
 
 ## Como os seus dados são protegidos

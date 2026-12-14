@@ -73,10 +73,17 @@ struct SyncMergeTests {
         let header = try UnlockedVault.create(password: "senha de teste longa", secretKey: .generate(), iterations: testIterations).header
         let zone = CKRecordZone.ID(zoneName: "Cofre-teste", ownerName: CKCurrentUserDefaultName)
         let record = CKRecord(recordType: CloudRecords.headerType, recordID: CloudRecords.headerRecordID(zoneID: zone))
-        try CloudRecords.write(header: header, changedAt: Self.late, to: record)
+        try CloudRecords.write(header: header, mac: Data([9, 9, 9]), changedAt: Self.late, to: record)
         let parsed = try #require(CloudRecords.header(from: record))
         #expect(parsed.header == header)
         #expect(parsed.changedAt == Self.late)
+        #expect(parsed.mac == Data([9, 9, 9]))
+
+        // A header written by 0.4.0 (JSON alone) still reads, without a MAC.
+        record[CloudRecords.Field.header] = try header.encoded() as CKRecordValue
+        let legacy = try #require(CloudRecords.header(from: record))
+        #expect(legacy.header == header)
+        #expect(legacy.mac == nil)
     }
 }
 
@@ -152,6 +159,44 @@ struct ApplyRemoteTests {
         b.lock()
         await #expect(throws: VaultSession.SessionError.wrongPassword) { try await b.unlock(password: Self.password) }
         try await b.unlock(password: "senha nova trocada no outro mac")
+    }
+
+    @Test func olderGenuineVersionIsRejected() async throws {
+        let (a, b) = try await twoMacs()
+        var item = VaultItem.login("Banco", password: "antiga")
+        try a.save(item, now: .now.addingTimeInterval(-60))
+        let oldRecord = try #require(a.encryptedItem(id: item.id))
+        try b.applyRemote(oldRecord, localPending: false)
+        item.content = .login(LoginItem(title: "Banco", password: "nova"))
+        try a.save(item, now: .now)
+        try b.applyRemote(try #require(a.encryptedItem(id: item.id)), localPending: false)
+
+        // Someone with access to iCloud sends the old record again (with a fresh-looking clear date).
+        var replay = oldRecord
+        replay.modifiedAt = .now.addingTimeInterval(3_600)
+        #expect(try b.applyRemote(replay, localPending: false)) // rejected; ours must go back up
+        guard case .login(let login) = b.item(id: item.id)?.content else { return }
+        #expect(login.password == "nova")
+    }
+
+    @Test func recordsFromAnotherVaultAreRejected() async throws {
+        let (_, b) = try await twoMacs()
+        let stranger = try UnlockedVault.create(password: "senha de outro cofre", secretKey: .generate(),
+                                                iterations: testIterations, vaultID: try #require(b.vaultID))
+        let foreign = try stranger.seal(.login("Intruso"))
+        #expect(try b.applyRemote(foreign, localPending: false) == false)
+        #expect(b.items.isEmpty)
+        #expect(b.encryptedItem(id: foreign.id) == nil)
+    }
+
+    @Test func headerSignatures() async throws {
+        let (a, b) = try await twoMacs()
+        try await a.changeMasterPassword(current: Self.password, new: "senha nova trocada no outro mac")
+        let header = try #require(a.currentHeader)
+        let mac = try #require(a.headerMAC(for: header))
+        #expect(b.isAuthenticHeader(header, mac: mac))
+        #expect(!b.isAuthenticHeader(header, mac: nil))
+        #expect(!b.isAuthenticHeader(header, mac: Data(repeating: 0, count: 32)))
     }
 
     @Test func localChangesAreReported() async throws {

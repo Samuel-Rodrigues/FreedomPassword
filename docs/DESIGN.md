@@ -262,3 +262,17 @@ no assistente*, *erros que dizem o que fazer*.
   criação e quantidade de itens; botões **"Usar este cofre"** (principal) e "Criar um cofre novo".
 - "Usar este cofre": campos Chave Secreta (do Kit, SF Mono) e senha mestra, erro junto ao campo, botões "Voltar" e
   "Abrir o cofre" (com `ProgressView` enquanto baixa e deriva a chave).
+
+## 11. Proteções extras (0.4.1)
+
+Mesmas regras da skill aplicadas antes (erro persistente junto ao campo, confirmação breve, nunca só cor).
+- **Item sensível:** chave no fim do editor ("Item sensível", com explicação). Na lista, `lock.fill` discreto à direita;
+  no detalhe, selo "Sensível" (`lock.fill`, `fpAccentText`) ao lado do subtítulo. Mostrar, copiar ou editar segredos pede
+  Touch ID ou a senha do Mac (`LAContext`, `.deviceOwnerAuthentication`), válido por 30 s para aquele item. Notas e
+  código 2FA de itens sensíveis aparecem ocultos ("Conteúdo oculto…", "••• •••") com botão de olho; o subtítulo da nota
+  na lista vira "Conteúdo oculto".
+- **Ajustes › Segurança › Tela:** "Ocultar as janelas em capturas e compartilhamento de tela" (ligado por padrão).
+- **Ajustes › Cofre:** "Testar o Kit de Emergência…" — Chave Secreta digitada olhando o papel + senha mestra; sucesso em
+  `fpSuccess` com `checkmark.shield.fill`, erro junto ao campo dizendo o que fazer.
+- **Aviso de segurança da sincronização:** linha "Mudança recusada" (`exclamationmark.shield`, `fpWarning`) acima do status
+  no rodapé da sidebar e o texto completo em Ajustes › Cofre › iCloud.

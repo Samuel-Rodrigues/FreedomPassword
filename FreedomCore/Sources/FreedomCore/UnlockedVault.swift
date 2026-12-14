@@ -91,6 +91,26 @@ public struct UnlockedVault: Sendable {
         return item
     }
 
+    // MARK: - Header authentication
+
+    /// HMAC-SHA256 of the encoded header, keyed from the vault key. Only a device that already has the vault open
+    /// can produce it, so other devices can reject a header swapped in iCloud by someone without the vault key.
+    public func headerMAC(for header: VaultHeader) throws -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: try header.encoded(), using: headerMACKey(header.vaultID)))
+    }
+
+    /// Constant-time check of a header MAC.
+    public func isAuthentic(_ header: VaultHeader, mac: Data) -> Bool {
+        guard header.vaultID == self.header.vaultID, let encoded = try? header.encoded() else { return false }
+        return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: encoded, using: headerMACKey(header.vaultID))
+    }
+
+    private func headerMACKey(_ vaultID: UUID) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: vaultKey, salt: vaultID.bytes, info: Data("FreedomPassword/v1/header-mac".utf8),
+            outputByteCount: 32)
+    }
+
     // MARK: - Internals
 
     private static func makeHeader(

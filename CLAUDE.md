@@ -105,8 +105,24 @@ scripts/instalar.sh --abrir
   `docs/novidades/<versão>.md`) envia `main`, cria a tag `v<versão>` e a release. **Só publique com o OK do usuário.**
   Versão nova: suba `MARKETING_VERSION` (0.4.0 = etapa 4).
 - Imagem do README (`docs/imagens/freedom-password.png`): só Debug, `-debugDemoVault YES -debugSelectItem "Banco
-  Exemplo"` abre um cofre descartável com itens de exemplo (pasta temporária, Chave Secreta só na memória, sem iCloud);
+  Exemplo" -hideFromScreenCapture NO` abre um cofre descartável com itens de exemplo (pasta temporária, Chave Secreta só na memória, sem iCloud);
   capture a janela pelo PID com `screencapture -l`. Nunca use o cofre real nem a tela do usuário.
+
+## Revisão de segurança (14/12/2026, 0.4.1)
+- Cabeçalho no iCloud assinado: campo `header` = JSON `{header, mac}`, HMAC-SHA256 com chave derivada da chave do cofre
+  (`UnlockedVault.headerMAC`/`isAuthentic`). Cabeçalho sem assinatura válida é recusado (`CloudSync.securityWarning`);
+  um cabeçalho sem MAC igual ao local (escrito pela 0.4.0) é reenviado assinado.
+- Itens do iCloud: só entram se abrirem com a chave do cofre; versão mais antiga que a local (pela data **de dentro** do
+  item, autenticada) é recusada e a local é reenviada (proteção contra repetir uma versão antiga).
+- Exclusões vindas do iCloud ainda valem na hora (proteção: os backups locais). Ideia futura: "Itens apagados".
+- `sync-*.json` com 0600; senha copiada também com `org.nspasteboard.TransientType`.
+- `VaultItem.requiresConfirmation` (decodeIfPresent): `ConfirmationGate` pede Touch ID/senha do Mac para mostrar,
+  copiar ou editar segredos; 30 s por item; zera ao bloquear. Subtítulo de nota sensível = "Conteúdo oculto".
+- `WindowPrivacy`: `sharingType = .none` em todas as janelas (ajuste `hideFromScreenCapture`, ligado por padrão).
+  Para a imagem do README, rode o demo com `-hideFromScreenCapture NO`.
+- Senha mestra nova precisa de força "Boa". "Testar o Kit de Emergência…" (`VaultSession.verifyRecovery`).
+- O binário Release não contém os argumentos de Debug (confira com `grep -a -o debugDemoVault`), nem
+  `get-task-allow`; hardened runtime ligado.
 
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).

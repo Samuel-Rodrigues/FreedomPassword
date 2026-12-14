@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Sidebar + filterable list + detail (docs/DESIGN.md §7.3).
 struct MainView: View {
+    @Environment(AppModel.self) private var model
     @Environment(VaultSession.self) private var session
     @Environment(ClipboardManager.self) private var clipboard
 
@@ -109,14 +110,17 @@ struct MainView: View {
     // MARK: - Actions
 
     private var handler: ItemHandler {
-        ItemHandler(
+        let gate = model.confirmationGate
+        return ItemHandler(
             new: { editor = .new($0) },
-            edit: { editor = .edit($0) },
+            edit: { item in gate.perform(for: item, reason: "editar “\(item.title)”") { editor = .edit(item) } },
             delete: { pendingDelete = $0 },
             toggleFavorite: { item in perform { try session.toggleFavorite(id: item.id) } },
             copyPassword: { item in
                 if case .login(let login) = item.content, !login.password.isEmpty {
-                    copy(login.password, message: "Senha copiada", isSecret: true)
+                    gate.perform(for: item, reason: "copiar a senha de “\(item.title)”") {
+                        copy(login.password, message: "Senha copiada", isSecret: true)
+                    }
                 }
             },
             copyUsername: { item in
@@ -127,9 +131,12 @@ struct MainView: View {
             copyField: { value, message, isSecret in copy(value, message: message, isSecret: isSecret) },
             copyOneTimeCode: { item in
                 if let totp = Self.oneTimePassword(of: item) {
-                    copy(totp.code(at: .now), message: "Código copiado", isSecret: true)
+                    gate.perform(for: item, reason: "copiar o código 2FA de “\(item.title)”") {
+                        copy(totp.code(at: .now), message: "Código copiado", isSecret: true)
+                    }
                 }
-            }
+            },
+            guarded: { item, reason, action in gate.perform(for: item, reason: reason, action) }
         )
     }
 
@@ -187,6 +194,8 @@ struct ItemHandler {
     /// Any field: value, feedback message, whether it is secret (concealed and cleared later).
     var copyField: (String, String, Bool) -> Void
     var copyOneTimeCode: (VaultItem) -> Void
+    /// Runs the action, after Touch ID / Mac password if the item is sensitive. (item, reason, action)
+    var guarded: (VaultItem, String, @escaping @MainActor () -> Void) -> Void
 }
 
 enum EditorRequest: Identifiable {

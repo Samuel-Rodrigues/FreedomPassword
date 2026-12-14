@@ -356,6 +356,20 @@ final class VaultSession {
         guard (try? UnlockedVault.unlock(header: header, unlockKey: key)) != nil else { throw SessionError.wrongPassword }
     }
 
+    /// Recovery drill: checks that the Secret Key as written on the Emergency Kit, plus the master password, open
+    /// this vault on their own (as on a new device). Changes nothing.
+    func verifyRecovery(secretKeyText: String, password: String) async throws {
+        guard let header = file?.header, phase == .unlocked else { throw SessionError.notUnlocked }
+        let secretKey = try SecretKey(string: secretKeyText)
+        let key = try await Task.detached(priority: .userInitiated) {
+            try KeyDerivation.unlockKey(
+                password: password, secretKey: secretKey, parameters: header.kdf, vaultID: header.vaultID)
+        }.value
+        guard (try? UnlockedVault.unlock(header: header, unlockKey: key)) != nil else {
+            throw SessionError.wrongPasswordOrSecretKey
+        }
+    }
+
     /// The Secret Key, for a new Emergency Kit. Only while unlocked.
     func secretKeyForEmergencyKit() async throws -> SecretKey {
         guard let vaultID, phase == .unlocked || phase == .needsSetup, vault != nil else { throw SessionError.notUnlocked }
@@ -381,9 +395,19 @@ final class VaultSession {
         guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         let index = newFile.items.firstIndex { $0.id == record.id }
         if let index, newFile.items[index] == record { return false }
-        let remote = try? vault.open(record)
+        // Only records sealed with this vault key (and this item ID) are accepted; anything else is not ours.
+        guard let remote = try? vault.open(record) else {
+            Log.sync.error("Rejected an item from iCloud that does not open with this vault key")
+            return false
+        }
+        // Replay of an older, genuine version (e.g. a password already changed): the date inside the ciphertext
+        // cannot be forged, so refuse anything older than what this Mac has, and send ours back.
+        if let local = items.first(where: { $0.id == record.id }), remote.modifiedAt < local.modifiedAt, !localPending {
+            Log.sync.notice("Rejected an older version of an item from iCloud")
+            return true
+        }
 
-        if let index, localPending, let remote, let local = items.first(where: { $0.id == record.id }) {
+        if let index, localPending, let local = items.first(where: { $0.id == record.id }) {
             let outcome = SyncMerge.resolve(local: local, remote: remote)
             if outcome.needsUpload {
                 let version = max(newFile.items[index].version, record.version) + 1
@@ -402,12 +426,7 @@ final class VaultSession {
             newFile.items.append(record)
         }
         try write(newFile)
-        if let remote {
-            replaceDecrypted(remote)
-        } else {
-            Log.sync.error("An item from iCloud does not open with this vault key")
-            unreadableItemCount += 1
-        }
+        replaceDecrypted(remote)
         return false
     }
 
@@ -418,6 +437,17 @@ final class VaultSession {
         try write(newFile)
         items.removeAll { $0.id == id }
         breaches?[id] = nil
+    }
+
+    /// MAC for sending the header to iCloud (needs the open vault).
+    func headerMAC(for header: VaultHeader) -> Data? {
+        try? vault?.headerMAC(for: header)
+    }
+
+    /// Whether a header from iCloud was signed with this vault's key.
+    func isAuthenticHeader(_ header: VaultHeader, mac: Data?) -> Bool {
+        guard let vault, let mac else { return false }
+        return vault.isAuthentic(header, mac: mac)
     }
 
     /// A newer header from another device (the master password changed there). The vault key is the same, so the

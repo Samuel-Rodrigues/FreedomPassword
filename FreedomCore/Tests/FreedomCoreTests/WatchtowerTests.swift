@@ -78,3 +78,16 @@ struct WatchtowerTests {
         #expect(PasswordStrength.effectiveLength(Array("a1b2")) == 4)
     }
 }
+
+@Suite("Item format compatibility")
+struct ItemCompatibilityTests {
+    @Test func itemsWithoutTheSensitiveFlagDecode() throws {
+        let item = VaultItem(content: .secureNote(SecureNote(title: "N", text: "t")), isFavorite: true)
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as! [String: Any]
+        #expect(object["requiresConfirmation"] as? Bool == false)
+        object["requiresConfirmation"] = nil // as 0.4.0 wrote it
+        let decoded = try JSONDecoder().decode(VaultItem.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(decoded == item)
+        #expect(!decoded.requiresConfirmation)
+    }
+}

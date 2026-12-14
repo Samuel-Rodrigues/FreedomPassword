@@ -1,9 +1,16 @@
 import FreedomCore
 import SwiftUI
 
+/// Runs an action on one of the item's secrets, after Touch ID if the item is sensitive. (reason, action)
+typealias Protect = (String, @escaping @MainActor () -> Void) -> Void
+
 struct ItemDetailView: View {
     let item: VaultItem
     let handler: ItemHandler
+
+    private var protect: Protect {
+        { [item, handler] reason, action in handler.guarded(item, "\(reason) de “\(item.title)”", action) }
+    }
 
     var body: some View {
         ScrollView {
@@ -27,7 +34,15 @@ struct ItemDetailView: View {
                 Text(item.title.isEmpty ? "Sem título" : item.title)
                     .font(.title2.weight(.semibold))
                     .textSelection(.enabled)
-                Text(headerSubtitle).font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: Spacing.sm) {
+                    Text(headerSubtitle).font(.callout).foregroundStyle(.secondary)
+                    if item.requiresConfirmation {
+                        Label("Sensível", systemImage: "lock.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.fpAccentText)
+                            .help("Pede Touch ID ou a senha do Mac para mostrar, copiar e editar")
+                    }
+                }
             }
             Spacer()
             Button {
@@ -59,11 +74,11 @@ struct ItemDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(specs.enumerated()), id: \.offset) { index, spec in
                     if index > 0 { Divider().padding(.leading, Spacing.lg) }
-                    FieldRow(spec: spec, handler: handler)
+                    FieldRow(spec: spec, handler: handler, protect: protect)
                 }
                 if let totp {
                     if !specs.isEmpty { Divider().padding(.leading, Spacing.lg) }
-                    OneTimeCodeRow(totp: totp, handler: handler)
+                    OneTimeCodeRow(totp: totp, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
                 }
             }
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: Radius.block))
@@ -71,12 +86,14 @@ struct ItemDetailView: View {
         }
         switch item.content {
         case .login(let login):
-            NotesSection(text: login.notes, handler: handler)
+            NotesSection(text: login.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
             if !login.passwordHistory.isEmpty {
-                PasswordHistorySection(entries: login.passwordHistory, handler: handler)
+                PasswordHistorySection(entries: login.passwordHistory, handler: handler, protect: protect)
             }
-        case .secureNote(let note): NotesSection(text: note.text, title: "nota", handler: handler)
-        case .card(let card): NotesSection(text: card.notes, handler: handler)
+        case .secureNote(let note):
+            NotesSection(text: note.text, title: "nota", handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
+        case .card(let card):
+            NotesSection(text: card.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
         }
     }
 
@@ -157,6 +174,7 @@ private struct FieldSpec {
 private struct FieldRow: View {
     let spec: FieldSpec
     let handler: ItemHandler
+    let protect: Protect
 
     private var label: String { spec.label }
     private var value: String { spec.value }
@@ -177,9 +195,7 @@ private struct FieldRow: View {
             Spacer(minLength: Spacing.sm)
             HStack(spacing: Spacing.xs) {
                 if isSecret {
-                    iconButton(isRevealed ? "eye.slash" : "eye", label: isRevealed ? "Ocultar" : "Mostrar") {
-                        isRevealed.toggle()
-                    }
+                    iconButton(isRevealed ? "eye.slash" : "eye", label: isRevealed ? "Ocultar" : "Mostrar", action: toggleReveal)
                 }
                 if let link {
                     iconButton("arrow.up.right.square", label: "Abrir site") { NSWorkspace.shared.open(link) }
@@ -195,7 +211,7 @@ private struct FieldRow: View {
         .accessibilityLabel(label)
         .accessibilityValue(isSecret && !isRevealed ? "oculto" : value)
         .accessibilityAction(named: "Copiar", copy)
-        .accessibilityAction(named: isRevealed ? "Ocultar" : "Mostrar") { isRevealed.toggle() }
+        .accessibilityAction(named: isRevealed ? "Ocultar" : "Mostrar", toggleReveal)
     }
 
     @ViewBuilder
@@ -221,7 +237,20 @@ private struct FieldRow: View {
     }
 
     private func copy() {
-        handler.copyField(spec.copyValue ?? value, spec.copyMessage, isSecret)
+        let value = spec.copyValue ?? value
+        if isSecret {
+            protect("copiar \(label)") { handler.copyField(value, spec.copyMessage, true) }
+        } else {
+            handler.copyField(value, spec.copyMessage, false)
+        }
+    }
+
+    private func toggleReveal() {
+        if isRevealed {
+            isRevealed = false
+        } else {
+            protect("mostrar \(label)") { isRevealed = true }
+        }
     }
 }
 
@@ -229,6 +258,9 @@ private struct NotesSection: View {
     let text: String
     var title = "notas"
     let handler: ItemHandler
+    var isSensitive = false
+    var protect: Protect = { _, action in action() }
+    @State private var isRevealed = false
 
     var body: some View {
         if !text.isEmpty {
@@ -236,8 +268,18 @@ private struct NotesSection: View {
                 HStack {
                     FieldLabel(text: title)
                     Spacer()
+                    if isSensitive {
+                        Button {
+                            if isRevealed { isRevealed = false } else { protect("mostrar \(title)") { isRevealed = true } }
+                        } label: {
+                            Image(systemName: isRevealed ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(isRevealed ? "Ocultar" : "Mostrar")
+                        .accessibilityLabel(isRevealed ? "Ocultar \(title)" : "Mostrar \(title)")
+                    }
                     Button {
-                        handler.copyField(text, "Texto copiado", false)
+                        protect("copiar \(title)") { handler.copyField(text, "Texto copiado", isSensitive) }
                     } label: {
                         Image(systemName: "doc.on.doc")
                     }
@@ -245,9 +287,15 @@ private struct NotesSection: View {
                     .help("Copiar")
                     .accessibilityLabel("Copiar \(title)")
                 }
-                Text(text)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isSensitive && !isRevealed {
+                    Text("Conteúdo oculto. Use o olho para mostrar.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text(text)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
@@ -257,7 +305,12 @@ private struct NotesSection: View {
 private struct OneTimeCodeRow: View {
     let totp: TOTP
     let handler: ItemHandler
+    var isSensitive = false
+    var protect: Protect = { _, action in action() }
     @State private var isHovering = false
+    @State private var isRevealed = false
+
+    private var isHidden: Bool { isSensitive && !isRevealed }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -266,14 +319,23 @@ private struct OneTimeCodeRow: View {
             HStack(alignment: .center, spacing: Spacing.sm) {
                 VStack(alignment: .leading, spacing: 2) {
                     FieldLabel(text: "código 2FA")
-                    Text(Self.grouped(code))
+                    Text(isHidden ? "••• •••" : Self.grouped(code))
                         .font(.title3.monospacedDigit().weight(.medium))
-                        .foregroundStyle(Color.fpAccentText)
+                        .foregroundStyle(isHidden ? Color.secondary : Color.fpAccentText)
                         .contentShape(Rectangle())
                         .onTapGesture { copy(code) }
                 }
                 Spacer(minLength: Spacing.sm)
                 CountdownRing(remaining: remaining, period: totp.period)
+                if isSensitive {
+                    Button {
+                        if isRevealed { isRevealed = false } else { protect("mostrar o código 2FA") { isRevealed = true } }
+                    } label: {
+                        Image(systemName: isRevealed ? "eye.slash" : "eye").frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(isRevealed ? "Ocultar" : "Mostrar")
+                }
                 Button {
                     copy(code)
                 } label: {
@@ -287,14 +349,17 @@ private struct OneTimeCodeRow: View {
             .padding(.vertical, Spacing.md)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("código 2FA")
-            .accessibilityValue("\(Self.grouped(code)), válido por \(remaining) segundos")
+            .accessibilityValue(isHidden ? "oculto" : "\(Self.grouped(code)), válido por \(remaining) segundos")
             .accessibilityAction(named: "Copiar") { copy(code) }
         }
         .onHover { isHovering = $0 }
     }
 
     private func copy(_ code: String) {
-        handler.copyField(code, "Código copiado", true)
+        protect("copiar o código 2FA") {
+            // A fresh code, in case the confirmation took a while.
+            handler.copyField(totp.code(at: .now), "Código copiado", true)
+        }
     }
 
     /// "123456" → "123 456"; "12345678" → "1234 5678".
@@ -338,6 +403,7 @@ private struct CountdownRing: View {
 private struct PasswordHistorySection: View {
     let entries: [PasswordHistoryEntry]
     let handler: ItemHandler
+    let protect: Protect
     @State private var isExpanded = false
 
     var body: some View {
@@ -345,7 +411,7 @@ private struct PasswordHistorySection: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
                     if index > 0 { Divider() }
-                    HistoryRow(entry: entry, handler: handler)
+                    HistoryRow(entry: entry, handler: handler, protect: protect)
                 }
             }
             .padding(.top, Spacing.sm)
@@ -358,6 +424,7 @@ private struct PasswordHistorySection: View {
 private struct HistoryRow: View {
     let entry: PasswordHistoryEntry
     let handler: ItemHandler
+    let protect: Protect
     @State private var isRevealed = false
 
     var body: some View {
@@ -374,7 +441,7 @@ private struct HistoryRow: View {
             }
             Spacer()
             Button {
-                isRevealed.toggle()
+                if isRevealed { isRevealed = false } else { protect("mostrar uma senha antiga") { isRevealed = true } }
             } label: {
                 Image(systemName: isRevealed ? "eye.slash" : "eye").frame(width: 22, height: 22)
             }
@@ -382,7 +449,7 @@ private struct HistoryRow: View {
             .help(isRevealed ? "Ocultar" : "Mostrar")
             .accessibilityLabel(isRevealed ? "Ocultar senha antiga" : "Mostrar senha antiga")
             Button {
-                handler.copyField(entry.password, "Senha antiga copiada", true)
+                protect("copiar uma senha antiga") { handler.copyField(entry.password, "Senha antiga copiada", true) }
             } label: {
                 Image(systemName: "doc.on.doc").frame(width: 22, height: 22)
             }

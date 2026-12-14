@@ -230,3 +230,28 @@ struct VaultTests {
         #expect(throws: FreedomCoreError.corruptedItem) { try vault.open(sealed) }
     }
 }
+
+@Suite("Header authentication")
+struct HeaderAuthenticationTests {
+    @Test func onlyTheVaultKeyCanSignAHeader() throws {
+        let secretKey = try SecretKey.generate()
+        let vault = try UnlockedVault.create(password: "senha de teste longa", secretKey: secretKey, iterations: Fixture.iterations)
+        let rewrapped = try vault.rewrapped(password: "outra senha de teste", secretKey: secretKey, iterations: Fixture.iterations)
+
+        // A password change on another device: same vault key, so its MAC checks out here.
+        let mac = try rewrapped.headerMAC(for: rewrapped.header)
+        #expect(vault.isAuthentic(rewrapped.header, mac: mac))
+
+        // Someone without the vault key builds a header for the same vault ID: rejected.
+        let intruder = try UnlockedVault.create(password: "senha do invasor", secretKey: try .generate(),
+                                                iterations: Fixture.iterations, vaultID: vault.vaultID)
+        let forged = try intruder.headerMAC(for: intruder.header)
+        #expect(!vault.isAuthentic(intruder.header, mac: forged))
+
+        // Tampering with any field breaks the MAC.
+        var tampered = rewrapped.header
+        tampered.kdf.iterations = 1
+        #expect(!vault.isAuthentic(tampered, mac: mac))
+        #expect(!vault.isAuthentic(rewrapped.header, mac: Data(mac.reversed())))
+    }
+}

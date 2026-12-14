@@ -46,6 +46,9 @@ nonisolated enum SyncStatus: Equatable, Sendable {
 @Observable
 final class CloudSync: CKSyncEngineDelegate {
     private(set) var status: SyncStatus = .off
+    /// Something from iCloud was refused for security (a header without a valid signature). Stays until the next
+    /// launch: unlike the status, a later successful pass does not clear it.
+    private(set) var securityWarning: String?
 
     @ObservationIgnored private let session: VaultSession
     @ObservationIgnored private let directory: URL
@@ -225,9 +228,9 @@ final class CloudSync: CKSyncEngineDelegate {
         guard let vaultID else { return nil }
         let saved = file.systemFields[recordID.recordName].flatMap(CloudRecords.record(fromSystemFields:))
         if recordID.recordName == CloudRecords.headerRecordName {
-            guard let header = session.currentHeader else { return nil }
+            guard let header = session.currentHeader, let mac = session.headerMAC(for: header) else { return nil }
             let record = saved ?? CKRecord(recordType: CloudRecords.headerType, recordID: recordID)
-            try? CloudRecords.write(header: header, changedAt: file.headerChangedAt ?? header.createdAt, to: record)
+            try? CloudRecords.write(header: header, mac: mac, changedAt: file.headerChangedAt ?? header.createdAt, to: record)
             return record
         }
         guard let id = UUID(uuidString: recordID.recordName), let item = session.encryptedItem(id: id) else {
@@ -262,16 +265,10 @@ final class CloudSync: CKSyncEngineDelegate {
         remember(record)
 
         if record.recordType == CloudRecords.headerType {
-            guard let (header, changedAt) = CloudRecords.header(from: record) else { return }
+            guard let (header, changedAt, mac) = CloudRecords.header(from: record) else { return }
             if pending, let local = file.headerChangedAt, local > changedAt { return } // ours is newer: keep sending it
             if pending { engine?.state.remove(pendingRecordZoneChanges: [.saveRecord(record.recordID)]) }
-            do {
-                try session.applyRemoteHeader(header)
-                file.headerChangedAt = changedAt
-                file.save(to: stateURL)
-            } catch {
-                Log.sync.error("Header from iCloud not applied: \(error.localizedDescription, privacy: .public)")
-            }
+            applyHeader(header, changedAt: changedAt, mac: mac, recordID: record.recordID)
             return
         }
 
@@ -370,17 +367,37 @@ final class CloudSync: CKSyncEngineDelegate {
         }
     }
 
+    /// Applies a header from iCloud only if it was signed with this vault's key; an unsigned copy of our own header
+    /// (written by 0.4.0) is replaced by a signed one.
+    private func applyHeader(_ header: VaultHeader, changedAt: Date, mac: Data?, recordID: CKRecord.ID) {
+        if header == session.currentHeader {
+            if mac == nil { engine?.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)]) }
+            return
+        }
+        guard session.isAuthenticHeader(header, mac: mac) else {
+            Log.sync.error("Rejected a vault header from iCloud without a valid signature")
+            securityWarning = "Uma mudança do cofre vinda do iCloud foi recusada por não ser autêntica. Se você trocou "
+                + "a senha mestra em outro aparelho com uma versão antiga do app, atualize-a e troque de novo."
+            return
+        }
+        do {
+            try session.applyRemoteHeader(header)
+            file.headerChangedAt = changedAt
+            file.save(to: stateURL)
+        } catch {
+            Log.sync.error("Header from iCloud not applied: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private func resolveConflict(with serverRecord: CKRecord, syncEngine: CKSyncEngine) {
         remember(serverRecord) // the next save must carry the server's change tag
         let recordID = serverRecord.recordID
         if serverRecord.recordType == CloudRecords.headerType {
-            guard let (header, changedAt) = CloudRecords.header(from: serverRecord) else { return }
+            guard let (header, changedAt, mac) = CloudRecords.header(from: serverRecord) else { return }
             if let local = file.headerChangedAt, local > changedAt {
                 syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID)])
             } else {
-                try? session.applyRemoteHeader(header)
-                file.headerChangedAt = changedAt
-                file.save(to: stateURL)
+                applyHeader(header, changedAt: changedAt, mac: mac, recordID: recordID)
             }
             return
         }

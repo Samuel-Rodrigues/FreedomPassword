@@ -62,18 +62,36 @@ nonisolated enum CloudRecords {
         CKRecord.ID(recordName: headerRecordName, zoneID: zoneID)
     }
 
-    static func write(header: VaultHeader, changedAt: Date, to record: CKRecord) throws {
+    /// The `header` field holds `{"header": <header JSON>, "mac": <HMAC>}` (version 0.4.0 wrote the header JSON
+    /// alone, without a MAC).
+    private struct SignedHeader: Codable {
+        var header: Data
+        var mac: Data
+    }
+
+    static func write(header: VaultHeader, mac: Data, changedAt: Date, to record: CKRecord) throws {
+        let signed = SignedHeader(header: try header.encoded(), mac: mac)
         record[Field.vaultID] = header.vaultID.uuidString as CKRecordValue
-        record[Field.header] = try header.encoded() as CKRecordValue
+        record[Field.header] = try JSONEncoder().encode(signed) as CKRecordValue
         record[Field.changedAt] = changedAt as CKRecordValue
     }
 
-    static func header(from record: CKRecord) -> (header: VaultHeader, changedAt: Date)? {
-        guard record.recordType == headerType,
-              let data = record[Field.header] as? Data,
-              let header = try? VaultHeader.decode(from: data)
-        else { return nil }
-        return (header, record[Field.changedAt] as? Date ?? header.createdAt)
+    /// The header, when it was changed, and its MAC (nil for headers written by 0.4.0).
+    static func header(from record: CKRecord) -> (header: VaultHeader, changedAt: Date, mac: Data?)? {
+        guard record.recordType == headerType, let data = record[Field.header] as? Data else { return nil }
+        let header: VaultHeader
+        let mac: Data?
+        if let signed = try? JSONDecoder().decode(SignedHeader.self, from: data),
+           let decoded = try? VaultHeader.decode(from: signed.header) {
+            header = decoded
+            mac = signed.mac
+        } else if let legacy = try? VaultHeader.decode(from: data) {
+            header = legacy
+            mac = nil
+        } else {
+            return nil
+        }
+        return (header, record[Field.changedAt] as? Date ?? header.createdAt, mac)
     }
 
     // MARK: System fields (change tags), kept locally between launches
@@ -116,6 +134,7 @@ nonisolated struct SyncStateFile: Codable {
     func save(to url: URL) {
         do {
             try JSONEncoder().encode(self).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {
             Log.sync.error("Cannot save sync state: \(error.localizedDescription, privacy: .public)")
         }

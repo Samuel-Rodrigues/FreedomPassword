@@ -11,6 +11,7 @@ nonisolated struct ItemDraft: Equatable {
     var urls: [String] = [""]
     var notes = ""
     var oneTimePassword = ""
+    var requiresConfirmation = false
     var cardholderName = ""
     var cardNumber = ""
     var expirationMonth: Int?
@@ -24,6 +25,7 @@ nonisolated struct ItemDraft: Equatable {
 
     init(item: VaultItem) {
         kind = item.kind
+        requiresConfirmation = item.requiresConfirmation
         switch item.content {
         case .login(let login):
             title = login.title
@@ -81,8 +83,9 @@ nonisolated struct ItemDraft: Equatable {
 
     /// Keeps ID, creation date and favorite flag of the original.
     func item(from original: VaultItem?) -> VaultItem {
-        guard var item = original else { return VaultItem(content: content) }
+        guard var item = original else { return VaultItem(content: content, requiresConfirmation: requiresConfirmation) }
         item.content = content
+        item.requiresConfirmation = requiresConfirmation
         return item
     }
 }
@@ -141,6 +144,14 @@ struct ItemEditorView: View {
                 case .login: loginFields
                 case .secureNote: noteFields
                 case .card: cardFields
+                }
+                Section {
+                    Toggle("Item sensível", isOn: $draft.requiresConfirmation)
+                } footer: {
+                    Text("Pede Touch ID ou a senha do Mac antes de mostrar, copiar ou editar os segredos deste item. "
+                         + "Use para bancos, documentos e o que for mais importante.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
                 if let saveError {
                     Section { InlineError(message: saveError) }

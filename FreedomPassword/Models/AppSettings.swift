@@ -11,6 +11,7 @@ nonisolated enum SettingsKey {
     static let backupsToKeep = "backupsToKeep"
     static let sortOrder = "itemSortOrder"
     static let syncEnabled = "syncEnabled"
+    static let hideFromScreenCapture = "hideFromScreenCapture"
 
     static var defaults: [String: Any] {
         [
@@ -21,6 +22,7 @@ nonisolated enum SettingsKey {
             backupsToKeep: VaultStorage.defaultBackupsToKeep,
             sortOrder: ItemSortOrder.name.rawValue,
             syncEnabled: true,
+            hideFromScreenCapture: true,
         ]
     }
 
