@@ -1,0 +1,315 @@
+import CryptoKit
+import Foundation
+import FreedomCore
+import Observation
+
+/// The vault as the UI sees it: setup, lock state, decrypted items while unlocked, and every write to disk.
+/// Locking drops the vault key, the unlock key and all decrypted items.
+@Observable
+final class VaultSession {
+    enum Phase: Equatable {
+        case loading
+        case needsSetup
+        case locked
+        case unlocked
+        case failed(String)
+    }
+
+    nonisolated enum SessionError: LocalizedError, Equatable {
+        case notUnlocked
+        case secretKeyMissing
+        case wrongPassword
+        case wrongPasswordOrSecretKey
+
+        var errorDescription: String? {
+            switch self {
+            case .notUnlocked: "O cofre está bloqueado."
+            case .secretKeyMissing: "Digite a Chave Secreta do Kit de Emergência."
+            case .wrongPassword: "Senha mestra incorreta."
+            case .wrongPasswordOrSecretKey: "Senha mestra ou Chave Secreta incorreta."
+            }
+        }
+    }
+
+    private(set) var phase: Phase = .loading
+    /// Decrypted items; empty unless unlocked.
+    private(set) var items: [VaultItem] = []
+    /// Locked, and this Mac has no Secret Key for the vault: the unlock screen asks for it.
+    private(set) var secretKeyMissing = false
+    private(set) var touchIDEnabled = false
+    /// Records that failed to decrypt when the vault was opened (never silently dropped from the file).
+    private(set) var unreadableItemCount = 0
+
+    let storage: VaultStorage
+    @ObservationIgnored let secretKeys: any SecretKeyStoring
+    @ObservationIgnored let biometrics: any BiometricUnlocking
+    @ObservationIgnored private let iterations: Int
+    @ObservationIgnored private let defaults: UserDefaults
+
+    @ObservationIgnored private var file: VaultFile?
+    @ObservationIgnored private var vault: UnlockedVault?
+    /// Kept while unlocked so Touch ID can be turned on from Settings without asking for the password again.
+    @ObservationIgnored private var unlockKey: SymmetricKey?
+
+    init(
+        storage: VaultStorage = VaultStorage(location: .standard),
+        secretKeys: any SecretKeyStoring = KeychainSecretKeyStore(),
+        biometrics: (any BiometricUnlocking)? = nil,
+        iterations: Int = KDFParameters.defaultIterations,
+        defaults: UserDefaults = .standard
+    ) {
+        self.storage = storage
+        self.secretKeys = secretKeys
+        self.biometrics = biometrics ?? SecureEnclaveBiometricUnlock(fileURL: storage.location.biometricURL)
+        self.iterations = iterations
+        self.defaults = defaults
+    }
+
+    var vaultID: UUID? { file?.header.vaultID }
+    var createdAt: Date? { file?.header.createdAt }
+    var isUnlocked: Bool { phase == .unlocked }
+    var touchIDAvailable: Bool { biometrics.isAvailable }
+
+    // MARK: - Loading
+
+    func load() async {
+        let storage = storage
+        do {
+            let loaded = try await Task.detached { try storage.load() }.value
+            file = loaded
+            guard let loaded else {
+                phase = .needsSetup
+                return
+            }
+            let vaultID = loaded.header.vaultID
+            let secretKeys = secretKeys
+            secretKeyMissing = !(await Task.detached { secretKeys.contains(vaultID: vaultID) }.value)
+            touchIDEnabled = biometrics.isEnabled(vaultID: vaultID)
+            phase = .locked
+        } catch {
+            phase = .failed(
+                "Não foi possível ler o cofre em \(storage.location.vaultURL.path): \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Setup
+
+    /// Creates the vault and stores its Secret Key in the Keychain. The session stays in `.needsSetup`
+    /// (with the vault open) until `finishSetup()`, so the wizard can show the key and the Emergency Kit.
+    func createVault(password: String) async throws -> SecretKey {
+        let iterations = iterations
+        let secretKey = try SecretKey.generate()
+        let (created, key) = try await Task.detached(priority: .userInitiated) {
+            let vault = try UnlockedVault.create(password: password, secretKey: secretKey, iterations: iterations)
+            let key = try KeyDerivation.unlockKey(
+                password: password, secretKey: secretKey, parameters: vault.header.kdf, vaultID: vault.vaultID)
+            return (vault, key)
+        }.value
+
+        let secretKeys = secretKeys
+        try await Task.detached { try secretKeys.save(secretKey, vaultID: created.vaultID) }.value
+        let newFile = VaultFile(header: created.header)
+        do {
+            try storage.save(newFile, keepingBackups: backupsToKeep)
+        } catch {
+            try? secretKeys.delete(vaultID: created.vaultID)
+            throw error
+        }
+        file = newFile
+        vault = created
+        unlockKey = key
+        secretKeyMissing = false
+        return secretKey
+    }
+
+    func finishSetup() {
+        guard vault != nil else { return }
+        items = []
+        phase = .unlocked
+    }
+
+    // MARK: - Unlock and lock
+
+    /// - Parameter secretKeyText: typed by the user when this Mac has no Secret Key stored; saved on success.
+    func unlock(password: String, secretKeyText: String? = nil, enableTouchID: Bool = false) async throws {
+        guard let file else { throw SessionError.notUnlocked }
+        let header = file.header
+        let typedKey = try secretKeyText.map { try SecretKey(string: $0) }
+        let secretKeys = secretKeys
+        let secretKey: SecretKey
+        if let typedKey {
+            secretKey = typedKey
+        } else if let stored = try await Task.detached(operation: { try secretKeys.load(vaultID: header.vaultID) }).value {
+            secretKey = stored
+        } else {
+            secretKeyMissing = true
+            throw SessionError.secretKeyMissing
+        }
+
+        let key = try await Task.detached(priority: .userInitiated) {
+            try KeyDerivation.unlockKey(
+                password: password, secretKey: secretKey, parameters: header.kdf, vaultID: header.vaultID)
+        }.value
+        let opened: UnlockedVault
+        do {
+            opened = try UnlockedVault.unlock(header: header, unlockKey: key)
+        } catch FreedomCoreError.wrongPasswordOrSecretKey {
+            throw typedKey == nil ? SessionError.wrongPassword : SessionError.wrongPasswordOrSecretKey
+        }
+
+        if let typedKey {
+            try await Task.detached { try secretKeys.save(typedKey, vaultID: header.vaultID) }.value
+            secretKeyMissing = false
+        }
+        open(opened, unlockKey: key)
+        if enableTouchID {
+            try? setTouchID(enabled: true)
+        }
+    }
+
+    func unlockWithTouchID() async throws {
+        guard let file else { throw SessionError.notUnlocked }
+        let key = try await biometrics.unlockKey(vaultID: file.header.vaultID, reason: "desbloquear o cofre")
+        do {
+            open(try UnlockedVault.unlock(header: file.header, unlockKey: key), unlockKey: key)
+        } catch {
+            // The stored key no longer matches (the master password changed): forget it.
+            biometrics.disable()
+            touchIDEnabled = false
+            throw BiometricError.invalidated
+        }
+    }
+
+    func lock() {
+        guard phase == .unlocked else { return }
+        vault = nil
+        unlockKey = nil
+        items = []
+        unreadableItemCount = 0
+        phase = .locked
+    }
+
+    private func open(_ opened: UnlockedVault, unlockKey key: SymmetricKey) {
+        guard let file else { return }
+        var decrypted: [VaultItem] = []
+        var failures = 0
+        for record in file.items {
+            if let item = try? opened.open(record) {
+                decrypted.append(item)
+            } else {
+                failures += 1
+            }
+        }
+        vault = opened
+        unlockKey = key
+        items = decrypted
+        unreadableItemCount = failures
+        phase = .unlocked
+    }
+
+    // MARK: - Items
+
+    /// Adds or updates an item (matched by ID) and writes the vault.
+    func save(_ item: VaultItem, now: Date = .now) throws {
+        guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        var item = item
+        item.modifiedAt = now
+        let index = newFile.items.firstIndex { $0.id == item.id }
+        let version = (index.map { newFile.items[$0].version } ?? 0) + 1
+        let record = try vault.seal(item, version: version)
+        if let index {
+            newFile.items[index] = record
+        } else {
+            newFile.items.append(record)
+        }
+        try write(newFile)
+        if let position = items.firstIndex(where: { $0.id == item.id }) {
+            items[position] = item
+        } else {
+            items.append(item)
+        }
+    }
+
+    func delete(id: VaultItem.ID) throws {
+        guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        newFile.items.removeAll { $0.id == id }
+        try write(newFile)
+        items.removeAll { $0.id == id }
+    }
+
+    func toggleFavorite(id: VaultItem.ID) throws {
+        guard var item = items.first(where: { $0.id == id }) else { return }
+        item.isFavorite.toggle()
+        try save(item, now: item.modifiedAt)
+    }
+
+    func item(id: VaultItem.ID?) -> VaultItem? {
+        guard let id else { return nil }
+        return items.first { $0.id == id }
+    }
+
+    // MARK: - Settings actions
+
+    func setTouchID(enabled: Bool) throws {
+        guard let vaultID else { return }
+        if enabled {
+            guard let unlockKey, phase == .unlocked || phase == .needsSetup else { throw SessionError.notUnlocked }
+            try biometrics.enable(unlockKey: unlockKey, vaultID: vaultID)
+        } else {
+            biometrics.disable()
+        }
+        touchIDEnabled = biometrics.isEnabled(vaultID: vaultID)
+    }
+
+    /// Re-wraps the vault key for a new master password; the items are not re-encrypted.
+    func changeMasterPassword(current: String, new: String) async throws {
+        guard let vault, let file, phase == .unlocked else { throw SessionError.notUnlocked }
+        let header = file.header
+        let iterations = iterations
+        let secretKeys = secretKeys
+        guard let secretKey = try await Task.detached(operation: { try secretKeys.load(vaultID: header.vaultID) }).value
+        else { throw SessionError.secretKeyMissing }
+
+        let (rewrapped, newKey) = try await Task.detached(priority: .userInitiated) {
+            let currentKey = try KeyDerivation.unlockKey(
+                password: current, secretKey: secretKey, parameters: header.kdf, vaultID: header.vaultID)
+            guard (try? UnlockedVault.unlock(header: header, unlockKey: currentKey)) != nil else {
+                throw SessionError.wrongPassword
+            }
+            let rewrapped = try vault.rewrapped(password: new, secretKey: secretKey, iterations: iterations)
+            let newKey = try KeyDerivation.unlockKey(
+                password: new, secretKey: secretKey, parameters: rewrapped.header.kdf, vaultID: header.vaultID)
+            return (rewrapped, newKey)
+        }.value
+
+        var newFile = file
+        newFile.header = rewrapped.header
+        try write(newFile)
+        self.vault = rewrapped
+        unlockKey = newKey
+        if touchIDEnabled {
+            try? biometrics.enable(unlockKey: newKey, vaultID: header.vaultID)
+        }
+    }
+
+    /// The Secret Key, for a new Emergency Kit. Only while unlocked.
+    func secretKeyForEmergencyKit() async throws -> SecretKey {
+        guard let vaultID, phase == .unlocked || phase == .needsSetup, vault != nil else { throw SessionError.notUnlocked }
+        let secretKeys = secretKeys
+        guard let key = try await Task.detached(operation: { try secretKeys.load(vaultID: vaultID) }).value
+        else { throw SessionError.secretKeyMissing }
+        return key
+    }
+
+    // MARK: - Disk
+
+    private var backupsToKeep: Int {
+        let value = defaults.integer(forKey: SettingsKey.backupsToKeep)
+        return value > 0 ? value : VaultStorage.defaultBackupsToKeep
+    }
+
+    private func write(_ newFile: VaultFile) throws {
+        try storage.save(newFile, keepingBackups: backupsToKeep)
+        file = newFile
+    }
+}

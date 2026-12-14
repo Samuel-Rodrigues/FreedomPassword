@@ -43,13 +43,16 @@ struct SecretKeyTests {
         #expect(try SecretKey(string: withLetterO) == zero)
     }
 
-    @Test func typoIsCaught() throws {
-        let key = try SecretKey.generate()
-        var characters = Array(key.formatted)
-        let position = 5
-        let replacement = SecretKey.alphabet.first { $0 != characters[position] }!
-        characters[position] = replacement
-        #expect(throws: FreedomCoreError.invalidSecretKey) { try SecretKey(string: String(characters)) }
+    /// Fixed keys: a 10-bit checksum lets about 1 in 1024 random typos through, so a random key made this flaky.
+    @Test(arguments: [0x00, 0x5A, 0xFF])
+    func typoIsCaught(fill: UInt8) throws {
+        let key = try SecretKey(bytes: Data(repeating: fill, count: 16))
+        for position in [3, 5, 12, 20, 28] {
+            var characters = Array(key.formatted)
+            guard characters[position] != "-" else { continue }
+            characters[position] = SecretKey.alphabet.first { $0 != characters[position] }!
+            #expect(throws: FreedomCoreError.invalidSecretKey) { try SecretKey(string: String(characters)) }
+        }
     }
 
     @Test(arguments: ["", "F1", "F2-0000000-0000000-0000000-0000000", "F1-0000000-0000000-0000000-000000",

@@ -1,0 +1,28 @@
+import Foundation
+
+/// UserDefaults keys for the Settings window. Nothing secret is stored in defaults.
+nonisolated enum SettingsKey {
+    /// 0 = never.
+    static let autoLockMinutes = "autoLockMinutes"
+    static let lockOnScreenLock = "lockOnScreenLock"
+    static let lockOnSleep = "lockOnSleep"
+    /// 0 = never.
+    static let clipboardClearSeconds = "clipboardClearSeconds"
+    static let backupsToKeep = "backupsToKeep"
+    static let sortOrder = "itemSortOrder"
+
+    static var defaults: [String: Any] {
+        [
+            autoLockMinutes: 15,
+            lockOnScreenLock: true,
+            lockOnSleep: true,
+            clipboardClearSeconds: 60,
+            backupsToKeep: VaultStorage.defaultBackupsToKeep,
+            sortOrder: ItemSortOrder.name.rawValue,
+        ]
+    }
+
+    static let autoLockChoices = [1, 5, 15, 30, 60, 0]
+    static let clipboardChoices = [30, 60, 120, 0]
+    static let backupChoices = [5, 10, 20, 50]
+}

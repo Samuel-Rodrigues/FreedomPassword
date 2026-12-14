@@ -1,0 +1,288 @@
+import FreedomCore
+import SwiftUI
+
+/// Settings window with the "Segurança" and "Cofre" tabs (docs/DESIGN.md §7.5).
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            SecuritySettingsView()
+                .tabItem { Label("Segurança", systemImage: "lock") }
+            VaultSettingsView()
+                .tabItem { Label("Cofre", systemImage: "externaldrive") }
+        }
+        .frame(width: 480)
+    }
+}
+
+private struct SecuritySettingsView: View {
+    @Environment(VaultSession.self) private var session
+    @AppStorage(SettingsKey.autoLockMinutes) private var autoLockMinutes = 15
+    @AppStorage(SettingsKey.lockOnScreenLock) private var lockOnScreenLock = true
+    @AppStorage(SettingsKey.lockOnSleep) private var lockOnSleep = true
+    @AppStorage(SettingsKey.clipboardClearSeconds) private var clipboardClearSeconds = 60
+    @State private var touchIDError: String?
+
+    var body: some View {
+        Form {
+            Section("Bloqueio automático") {
+                Picker("Bloquear após inatividade", selection: $autoLockMinutes) {
+                    ForEach(SettingsKey.autoLockChoices, id: \.self) { minutes in
+                        Text(Self.autoLockLabel(minutes)).tag(minutes)
+                    }
+                }
+                Toggle("Bloquear quando a tela for bloqueada", isOn: $lockOnScreenLock)
+                Toggle("Bloquear quando o Mac dormir", isOn: $lockOnSleep)
+            }
+            Section("Área de transferência") {
+                Picker("Limpar senhas copiadas após", selection: $clipboardClearSeconds) {
+                    ForEach(SettingsKey.clipboardChoices, id: \.self) { seconds in
+                        Text(Self.clipboardLabel(seconds)).tag(seconds)
+                    }
+                }
+            }
+            Section {
+                Toggle("Desbloquear com Touch ID", isOn: Binding(
+                    get: { session.touchIDEnabled },
+                    set: { enabled in
+                        touchIDError = nil
+                        do {
+                            try session.setTouchID(enabled: enabled)
+                        } catch {
+                            touchIDError = error.localizedDescription
+                        }
+                    }))
+                .disabled(!session.touchIDAvailable || (!session.isUnlocked && !session.touchIDEnabled))
+                if !session.touchIDAvailable {
+                    Text("Este Mac não tem Touch ID disponível.").font(.callout).foregroundStyle(.secondary)
+                } else if !session.isUnlocked && !session.touchIDEnabled {
+                    Text("Desbloqueie o cofre para ativar o Touch ID.").font(.callout).foregroundStyle(.secondary)
+                }
+                if let touchIDError {
+                    InlineError(message: touchIDError)
+                }
+            } header: {
+                Text("Touch ID")
+            } footer: {
+                Text("A chave de desbloqueio fica protegida pelo Secure Enclave deste Mac e só é liberada com a sua digital. "
+                     + "Se as digitais mudarem, o Touch ID é desativado e a senha mestra volta a ser pedida.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    static func autoLockLabel(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: "Nunca"
+        case 60: "1 hora"
+        case 1: "1 minuto"
+        default: "\(minutes) minutos"
+        }
+    }
+
+    static func clipboardLabel(_ seconds: Int) -> String {
+        switch seconds {
+        case 0: "Nunca"
+        case 120: "2 minutos"
+        default: "\(seconds) segundos"
+        }
+    }
+}
+
+private struct VaultSettingsView: View {
+    @Environment(VaultSession.self) private var session
+    @AppStorage(SettingsKey.backupsToKeep) private var backupsToKeep = VaultStorage.defaultBackupsToKeep
+    @State private var showChangePassword = false
+    @State private var showEmergencyKit = false
+
+    var body: some View {
+        Form {
+            Section("Arquivo") {
+                LabeledContent("Local") {
+                    Text(session.storage.location.vaultURL.path)
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+                Button("Mostrar no Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([session.storage.location.vaultURL])
+                }
+            }
+            Section {
+                Picker("Backups a guardar", selection: $backupsToKeep) {
+                    ForEach(SettingsKey.backupChoices, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .onChange(of: backupsToKeep) { _, count in
+                    try? session.storage.pruneBackups(keeping: count)
+                }
+                Button("Abrir pasta de backups") {
+                    let folder = session.storage.location.backupsDirectory
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(folder)
+                }
+            } header: {
+                Text("Backups")
+            } footer: {
+                Text("Antes de gravar uma mudança, o cofre anterior é copiado para Backups (no máximo um a cada 10 minutos). "
+                     + "Os backups são tão protegidos quanto o cofre.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Button("Trocar senha mestra…") { showChangePassword = true }
+                Button("Gerar novo Kit de Emergência…") { showEmergencyKit = true }
+            } header: {
+                Text("Senha mestra e Chave Secreta")
+            } footer: {
+                if !session.isUnlocked {
+                    Text("Desbloqueie o cofre para usar estas opções.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!session.isUnlocked)
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: $showChangePassword) { ChangePasswordView() }
+        .sheet(isPresented: $showEmergencyKit) { EmergencyKitSheet() }
+        .onChange(of: session.isUnlocked) { _, unlocked in
+            if !unlocked {
+                showChangePassword = false
+                showEmergencyKit = false
+            }
+        }
+    }
+}
+
+/// Current password, new password (with meter) and confirmation.
+private struct ChangePasswordView: View {
+    @Environment(VaultSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var current = ""
+    @State private var new = ""
+    @State private var confirmation = ""
+    @State private var error: String?
+    @State private var newProblem: String?
+    @State private var isWorking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Text("Trocar senha mestra").font(.title3.weight(.semibold))
+            Text("Os itens não são recriptografados: só a chave do cofre é embrulhada de novo. A Chave Secreta continua a mesma, "
+                 + "então o Kit de Emergência continua valendo.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            FieldLabel(text: "Senha mestra atual")
+            PasswordField(title: "Senha mestra atual", text: $current)
+            if let error { InlineError(message: error) }
+
+            FieldLabel(text: "Nova senha mestra").padding(.top, Spacing.sm)
+            PasswordField(title: "Nova senha mestra", text: $new)
+            StrengthMeter(strength: PasswordStrength.evaluate(new))
+            if let newProblem { InlineError(message: newProblem) }
+
+            FieldLabel(text: "Confirme a nova senha mestra")
+            PasswordField(title: "Confirme a nova senha mestra", text: $confirmation)
+                .onSubmit(change)
+
+            HStack {
+                Spacer()
+                Button("Cancelar", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(action: change) {
+                    HStack(spacing: Spacing.sm) {
+                        if isWorking { ProgressView().controlSize(.small) }
+                        Text("Trocar senha")
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(isWorking || current.isEmpty || new.isEmpty)
+            }
+            .padding(.top, Spacing.sm)
+        }
+        .padding(Spacing.xl)
+        .frame(width: 440)
+    }
+
+    private func change() {
+        error = nil
+        newProblem = PasswordStrength.evaluate(new).masterPasswordProblem
+        if newProblem == nil, new != confirmation { newProblem = "As senhas não coincidem." }
+        if newProblem == nil, new == current { newProblem = "A nova senha é igual à atual." }
+        guard newProblem == nil, !current.isEmpty else { return }
+        isWorking = true
+        Task {
+            do {
+                try await session.changeMasterPassword(current: current, new: new)
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+            }
+            isWorking = false
+        }
+    }
+}
+
+/// Preview plus Save/Print for a fresh copy of the Emergency Kit (same Secret Key).
+private struct EmergencyKitSheet: View {
+    @Environment(VaultSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var secretKey: SecretKey?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.lg) {
+            Text("Kit de Emergência").font(.title3.weight(.semibold))
+            Text("A Chave Secreta continua a mesma; este é só um novo PDF para salvar ou imprimir.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if let secretKey {
+                HStack(alignment: .top, spacing: Spacing.xl) {
+                    EmergencyKitThumbnail(secretKey: secretKey, createdAt: session.createdAt ?? .now,
+                                          vaultPath: session.storage.location.vaultURL.path, width: 180)
+                    VStack(alignment: .leading, spacing: Spacing.md) {
+                        Button {
+                            Task { await EmergencyKit.save(pdf(secretKey), in: NSApp.keyWindow) }
+                        } label: {
+                            Label("Salvar PDF…", systemImage: "arrow.down.doc")
+                        }
+                        Button {
+                            EmergencyKit.print(pdf(secretKey), in: NSApp.keyWindow)
+                        } label: {
+                            Label("Imprimir…", systemImage: "printer")
+                        }
+                    }
+                }
+            } else if let error {
+                InlineError(message: error)
+            } else {
+                ProgressView()
+            }
+            HStack {
+                Spacer()
+                Button("Fechar") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Spacing.xl)
+        .frame(width: 440)
+        .task {
+            do {
+                secretKey = try await session.secretKeyForEmergencyKit()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func pdf(_ key: SecretKey) -> Data {
+        EmergencyKit.pdfData(secretKey: key, createdAt: session.createdAt ?? .now,
+                             vaultPath: session.storage.location.vaultURL.path)
+    }
+}

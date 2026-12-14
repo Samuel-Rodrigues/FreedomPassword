@@ -1,0 +1,101 @@
+import Foundation
+import FreedomCore
+
+/// Where the vault and its companions live: `~/Library/Application Support/Freedom Password/`.
+nonisolated struct VaultLocation: Sendable {
+    let directory: URL
+
+    var vaultURL: URL { directory.appending(path: "cofre.\(VaultFile.fileExtension)") }
+    var backupsDirectory: URL { directory.appending(path: "Backups", directoryHint: .isDirectory) }
+    /// Touch ID record: a Secure Enclave key blob plus the unlock key sealed to it (useless on any other Mac).
+    var biometricURL: URL { directory.appending(path: "touchid.json") }
+
+    static var standard: VaultLocation {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return VaultLocation(directory: support.appending(path: "Freedom Password", directoryHint: .isDirectory))
+    }
+}
+
+/// Reads and writes `cofre.fpvault`, keeping rotating backups of the previous versions.
+nonisolated struct VaultStorage: Sendable {
+    static let defaultBackupsToKeep = 10
+    /// At most one backup per interval, so a burst of edits does not push every older backup out.
+    static let backupInterval: TimeInterval = 10 * 60
+
+    let location: VaultLocation
+
+    var vaultExists: Bool { FileManager.default.fileExists(atPath: location.vaultURL.path) }
+
+    /// The vault on disk, or nil before the setup wizard ran.
+    func load() throws -> VaultFile? {
+        guard vaultExists else { return nil }
+        return try VaultFile.decode(from: Data(contentsOf: location.vaultURL))
+    }
+
+    /// Writes atomically (temporary file + rename), backing up the version it replaces first.
+    func save(_ file: VaultFile, keepingBackups backupsToKeep: Int, now: Date = .now) throws {
+        try makeDirectory(location.directory)
+        if vaultExists, backupsToKeep > 0 {
+            try backUpCurrentVaultIfDue(now: now)
+            try pruneBackups(keeping: backupsToKeep)
+        }
+        try file.encoded().write(to: location.vaultURL, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: location.vaultURL.path)
+    }
+
+    /// Backups, newest first.
+    func backups() -> [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: location.backupsDirectory, includingPropertiesForKeys: nil)) ?? []
+        return urls
+            .filter { $0.pathExtension == VaultFile.fileExtension }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    func pruneBackups(keeping count: Int) throws {
+        for url in backups().dropFirst(max(count, 0)) {
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    // MARK: - Internals
+
+    private func backUpCurrentVaultIfDue(now: Date) throws {
+        if let newest = backups().first, let date = Self.backupDate(from: newest),
+           now.timeIntervalSince(date) < Self.backupInterval, now >= date {
+            return
+        }
+        try makeDirectory(location.backupsDirectory)
+        var destination = location.backupsDirectory.appending(path: Self.backupName(for: now))
+        var suffix = 2
+        while FileManager.default.fileExists(atPath: destination.path) {
+            destination = location.backupsDirectory.appending(
+                path: Self.backupName(for: now).replacingOccurrences(of: ".\(VaultFile.fileExtension)", with: "-\(suffix).\(VaultFile.fileExtension)"))
+            suffix += 1
+        }
+        try FileManager.default.copyItem(at: location.vaultURL, to: destination)
+    }
+
+    private func makeDirectory(_ url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+
+    // "cofre-20261214-153000.fpvault" (UTC): sorts by name in time order.
+    static func backupName(for date: Date) -> String {
+        "cofre-\(backupFormatter.string(from: date)).\(VaultFile.fileExtension)"
+    }
+
+    static func backupDate(from url: URL) -> Date? {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard name.hasPrefix("cofre-") else { return nil }
+        return backupFormatter.date(from: String(name.dropFirst("cofre-".count).prefix(15)))
+    }
+
+    private static var backupFormatter: DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
+    }
+}

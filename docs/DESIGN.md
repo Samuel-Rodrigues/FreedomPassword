@@ -86,7 +86,7 @@ acompanham o tamanho de texto do sistema. Sem fontes embutidas (regra de "sem de
 
 ## 7. Telas (macOS)
 
-### 7.1 Assistente de criação (janela de 560 × 520, sem redimensionar)
+### 7.1 Assistente de criação (janela de 560 × 560, sem redimensionar)
 
 Três passos com indicador "Passo 1 de 3" em texto (não só bolinhas).
 

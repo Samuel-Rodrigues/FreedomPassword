@@ -1,0 +1,106 @@
+import Foundation
+import FreedomCore
+
+/// pt-BR names and SF Symbols for each item kind.
+nonisolated extension ItemKind {
+    var singularName: String {
+        switch self {
+        case .login: "Login"
+        case .secureNote: "Nota segura"
+        case .card: "Cartão"
+        }
+    }
+
+    var pluralName: String {
+        switch self {
+        case .login: "Logins"
+        case .secureNote: "Notas seguras"
+        case .card: "Cartões"
+        }
+    }
+
+    /// "Novo login", "Nova nota segura", "Novo cartão".
+    var newItemTitle: String {
+        switch self {
+        case .login: "Novo login"
+        case .secureNote: "Nova nota segura"
+        case .card: "Novo cartão"
+        }
+    }
+
+    var emptyTitle: String {
+        switch self {
+        case .login: "Nenhum login ainda"
+        case .secureNote: "Nenhuma nota segura ainda"
+        case .card: "Nenhum cartão ainda"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .login: "person.badge.key"
+        case .secureNote: "note.text"
+        case .card: "creditcard"
+        }
+    }
+}
+
+nonisolated enum ItemFormatting {
+    /// Second line in the list: username, start of the note, or the card's last four digits.
+    static func subtitle(of item: VaultItem) -> String {
+        switch item.content {
+        case .login(let login):
+            return login.username.isEmpty ? (domain(of: login.urls.first) ?? "") : login.username
+        case .secureNote(let note):
+            return note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        case .card(let card):
+            return maskedCardNumber(card.number)
+        }
+    }
+
+    /// "banco.example.com" from "https://www.banco.example.com/login".
+    static func domain(of urlString: String?) -> String? {
+        guard let urlString, !urlString.isEmpty else { return nil }
+        let host = URL(string: normalizedURL(urlString))?.host() ?? urlString
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Adds https:// when the user typed only a domain.
+    static func normalizedURL(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("://") else { return trimmed }
+        return "https://" + trimmed
+    }
+
+    static func cardDigits(_ number: String) -> String {
+        number.filter(\.isNumber)
+    }
+
+    /// "4111 1111 1111 1111".
+    static func groupedCardNumber(_ number: String) -> String {
+        let digits = cardDigits(number)
+        guard !digits.isEmpty else { return number }
+        return stride(from: 0, to: digits.count, by: 4).map { start in
+            let from = digits.index(digits.startIndex, offsetBy: start)
+            let to = digits.index(from, offsetBy: 4, limitedBy: digits.endIndex) ?? digits.endIndex
+            return String(digits[from..<to])
+        }.joined(separator: " ")
+    }
+
+    /// "•••• 1111".
+    static func maskedCardNumber(_ number: String) -> String {
+        let digits = cardDigits(number)
+        guard digits.count >= 4 else { return digits.isEmpty ? "" : "••••" }
+        return "•••• " + digits.suffix(4)
+    }
+
+    /// "07/2031".
+    static func expiration(month: Int?, year: Int?) -> String? {
+        switch (month, year) {
+        case let (month?, year?): String(format: "%02d/%d", month, year)
+        case let (month?, nil): String(format: "%02d", month)
+        case let (nil, year?): String(year)
+        case (nil, nil): nil
+        }
+    }
+}
