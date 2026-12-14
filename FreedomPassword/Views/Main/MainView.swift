@@ -16,7 +16,7 @@ struct MainView: View {
     @State private var errorMessage: String?
 
     private var results: [VaultItem] {
-        ItemQuery.results(session.items, selection: sidebar ?? .all, search: search, order: order)
+        ItemQuery.results(session.items, selection: sidebar ?? .all, search: search, order: order, findings: session.findings)
     }
 
     private var selectedItem: VaultItem? { session.item(id: selectedID) }
@@ -32,7 +32,8 @@ struct MainView: View {
                 sidebar: sidebar ?? .all,
                 search: search,
                 order: $order,
-                handler: handler
+                handler: handler,
+                findings: session.findings
             )
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
@@ -114,7 +115,12 @@ struct MainView: View {
                     copy(login.username, message: "Usuário copiado", isSecret: false)
                 }
             },
-            copyField: { value, message, isSecret in copy(value, message: message, isSecret: isSecret) }
+            copyField: { value, message, isSecret in copy(value, message: message, isSecret: isSecret) },
+            copyOneTimeCode: { item in
+                if let totp = Self.oneTimePassword(of: item) {
+                    copy(totp.code(at: .now), message: "Código copiado", isSecret: true)
+                }
+            }
         )
     }
 
@@ -130,8 +136,16 @@ struct MainView: View {
             delete: item.map { item in { handler.delete(item) } },
             toggleFavorite: item.map { item in { handler.toggleFavorite(item) } },
             copyPassword: login?.password.isEmpty == false ? item.map { item in { handler.copyPassword(item) } } : nil,
-            copyUsername: login?.username.isEmpty == false ? item.map { item in { handler.copyUsername(item) } } : nil
+            copyUsername: login?.username.isEmpty == false ? item.map { item in { handler.copyUsername(item) } } : nil,
+            copyOneTimeCode: item.flatMap { Self.oneTimePassword(of: $0) == nil ? nil : $0 }.map { item in
+                { handler.copyOneTimeCode(item) }
+            }
         )
+    }
+
+    static func oneTimePassword(of item: VaultItem) -> TOTP? {
+        guard case .login(let login) = item.content, !login.oneTimePassword.isEmpty else { return nil }
+        return try? TOTP(parsing: login.oneTimePassword)
     }
 
     private func copy(_ value: String, message: String, isSecret: Bool) {
@@ -163,6 +177,7 @@ struct ItemHandler {
     var copyUsername: (VaultItem) -> Void
     /// Any field: value, feedback message, whether it is secret (concealed and cleared later).
     var copyField: (String, String, Bool) -> Void
+    var copyOneTimeCode: (VaultItem) -> Void
 }
 
 enum EditorRequest: Identifiable {

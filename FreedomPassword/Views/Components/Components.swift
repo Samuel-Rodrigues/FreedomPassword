@@ -69,31 +69,42 @@ struct PasswordField: View {
 
 /// Four segments plus a text label; color is never the only signal.
 struct StrengthMeter: View {
-    let strength: PasswordStrength
+    let level: PasswordStrength.Level?
+    var detail: String?
+
+    init(strength: PasswordStrength) {
+        level = strength.level
+        detail = strength.hint
+    }
+
+    init(level: PasswordStrength.Level?, detail: String?) {
+        self.level = level
+        self.detail = detail
+    }
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
             HStack(spacing: 3) {
                 ForEach(1...4, id: \.self) { segment in
                     Capsule()
-                        .fill(segment <= (strength.level?.rawValue ?? 0) ? color : Color.secondary.opacity(0.25))
+                        .fill(segment <= (level?.rawValue ?? 0) ? color : Color.secondary.opacity(0.25))
                         .frame(width: 28, height: 5)
                 }
             }
             .accessibilityHidden(true)
-            if let level = strength.level {
+            if let level {
                 Text(level.label).font(.callout.weight(.medium)).foregroundStyle(color)
-                if let hint = strength.hint {
-                    Text("· \(hint)").font(.callout).foregroundStyle(.secondary)
+                if let detail {
+                    Text("· \(detail)").font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(strength.level.map { "Força da senha: \($0.label)" } ?? "Força da senha")
+        .accessibilityLabel(level.map { "Força da senha: \($0.label)" } ?? "Força da senha")
     }
 
     private var color: Color {
-        switch strength.level {
+        switch level {
         case .weak: .fpDanger
         case .fair: .fpWarning
         case .good, .strong: .fpSuccess
@@ -110,7 +121,7 @@ struct InlineError: View {
         Label(message, systemImage: "exclamationmark.triangle")
             .font(.callout)
             .foregroundStyle(Color.fpDanger)
-            .fixedSize(horizontal: false, vertical: true)
+            .lineLimit(4)
     }
 }
 

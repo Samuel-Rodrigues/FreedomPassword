@@ -8,20 +8,36 @@ struct ItemListView: View {
     let search: String
     @Binding var order: ItemSortOrder
     let handler: ItemHandler
+    var findings = WatchtowerFindings()
+
+    private var issue: WatchtowerIssue? {
+        if case .watchtower(let issue) = sidebar { issue } else { nil }
+    }
 
     var body: some View {
         Group {
             if items.isEmpty {
                 emptyState
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $selection) {
                     ForEach(items) { item in
-                        ItemRow(item: item)
+                        ItemRow(item: item, reason: issue.flatMap { findings.reason(for: $0, item: item.id) })
                             .tag(item.id)
                             .contextMenu { contextMenu(for: item) }
                     }
                 }
                 .listStyle(.inset)
+            }
+        }
+        // An inset, not a VStack sibling: the header must not add to the column's minimum height.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let issue {
+                VStack(spacing: 0) {
+                    WatchtowerHeader(issue: issue, findings: findings)
+                    Divider()
+                }
+                .background(.bar)
             }
         }
         .navigationTitle(sidebar.title)
@@ -54,6 +70,8 @@ struct ItemListView: View {
                 } actions: {
                     Button(kind.newItemTitle) { handler.new(kind) }
                 }
+            case .watchtower(let issue):
+                watchtowerEmptyState(issue)
             case .favorites:
                 ContentUnavailableView(
                     "Nenhum favorito", systemImage: "star",
@@ -67,6 +85,33 @@ struct ItemListView: View {
                     Button(ItemKind.login.newItemTitle) { handler.new(.login) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func watchtowerEmptyState(_ issue: WatchtowerIssue) -> some View {
+        if issue == .breached && findings.breaches == nil {
+            ContentUnavailableView(
+                "Ainda não verificado", systemImage: "magnifyingglass",
+                description: Text("Use “Verificar agora” acima para consultar o Have I Been Pwned."))
+        } else {
+            ContentUnavailableView {
+                Label {
+                    Text(Self.allClearTitle(issue))
+                } icon: {
+                    Image(systemName: "checkmark.shield").foregroundStyle(Color.fpSuccess)
+                }
+            } description: {
+                Text("Nada a corrigir aqui.")
+            }
+        }
+    }
+
+    static func allClearTitle(_ issue: WatchtowerIssue) -> String {
+        switch issue {
+        case .weak: "Nenhuma senha fraca"
+        case .reused: "Nenhuma senha repetida"
+        case .breached: "Nenhuma senha vazada"
         }
     }
 
@@ -89,6 +134,8 @@ struct ItemListView: View {
 
 struct ItemRow: View {
     let item: VaultItem
+    /// Watchtower reason shown instead of the subtitle ("Repetida em 3 itens").
+    var reason: String?
 
     var body: some View {
         HStack(spacing: Spacing.md) {
@@ -96,12 +143,19 @@ struct ItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? "Sem título" : item.title)
                     .lineLimit(1)
-                let subtitle = ItemFormatting.subtitle(of: item)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
+                if let reason {
+                    Label(reason, systemImage: "exclamationmark.triangle")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.fpWarning)
                         .lineLimit(1)
+                } else {
+                    let subtitle = ItemFormatting.subtitle(of: item)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -115,5 +169,70 @@ struct ItemRow: View {
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
         .accessibilityHint(item.kind.singularName)
+    }
+}
+
+/// What the issue means and what to do; for breaches, the opt-in check.
+private struct WatchtowerHeader: View {
+    @Environment(VaultSession.self) private var session
+    let issue: WatchtowerIssue
+    let findings: WatchtowerFindings
+    @State private var isChecking = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text(explanation)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(6)
+            if issue == .breached {
+                HStack(spacing: Spacing.sm) {
+                    Button {
+                        check()
+                    } label: {
+                        HStack(spacing: Spacing.xs) {
+                            if isChecking { ProgressView().controlSize(.small) }
+                            Text(findings.breaches == nil ? "Verificar agora" : "Verificar de novo")
+                        }
+                    }
+                    .disabled(isChecking)
+                    if let checked = session.breachCheckedAt {
+                        Text("Verificado às \(checked.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let error { InlineError(message: error) }
+            }
+        }
+        .padding(Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var explanation: String {
+        switch issue {
+        case .weak:
+            "Senhas fáceis de adivinhar. Troque-as no site e use o gerador (⌘⇧G) para criar senhas novas."
+        case .reused:
+            "A mesma senha em mais de um site: se um deles vazar, todos ficam expostos. Use uma senha diferente em cada um."
+        case .breached:
+            "Confere se as senhas aparecem em vazamentos conhecidos (Have I Been Pwned). Só os 5 primeiros "
+                + "caracteres do SHA-1 de cada senha saem do Mac; a comparação é feita aqui. O resultado fica só "
+                + "na memória e some ao bloquear."
+        }
+    }
+
+    private func check() {
+        isChecking = true
+        error = nil
+        Task {
+            do {
+                try await session.checkBreaches()
+            } catch {
+                self.error = error.localizedDescription
+            }
+            isChecking = false
+        }
     }
 }

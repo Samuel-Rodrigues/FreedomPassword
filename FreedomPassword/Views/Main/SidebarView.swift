@@ -16,6 +16,11 @@ struct SidebarView: View {
                     row(.kind(kind), title: kind.pluralName, symbol: kind.symbolName)
                 }
             }
+            Section("Vigilância") {
+                ForEach(WatchtowerIssue.allCases, id: \.self) { issue in
+                    watchtowerRow(issue)
+                }
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
@@ -30,6 +35,14 @@ struct SidebarView: View {
             .padding(.vertical, Spacing.md)
             .help("Bloquear o cofre (⌘L)")
         }
+    }
+
+    private func watchtowerRow(_ issue: WatchtowerIssue) -> some View {
+        let count = ItemQuery.count(session.items, in: .watchtower(issue), findings: session.findings)
+        return Label(issue.title, systemImage: issue.symbolName)
+            .badge(count)
+            .tag(SidebarSelection.watchtower(issue))
+            .accessibilityValue(count > 0 ? issue.countLabel(count) : "nenhum problema")
     }
 
     private func row(_ value: SidebarSelection, title: String, symbol: String) -> some View {

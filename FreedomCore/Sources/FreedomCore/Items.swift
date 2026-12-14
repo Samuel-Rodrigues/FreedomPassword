@@ -7,18 +7,73 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable {
 }
 
 public struct LoginItem: Codable, Sendable, Equatable {
+    /// Passwords kept in an item's history.
+    public static let historyLimit = 20
+
     public var title: String
     public var username: String
     public var password: String
     public var urls: [String]
     public var notes: String
+    /// TOTP secret: an `otpauth://` URI or a bare base32 key. Empty when the login has no 2FA.
+    public var oneTimePassword: String
+    /// Previous passwords, newest first.
+    public var passwordHistory: [PasswordHistoryEntry]
 
-    public init(title: String, username: String = "", password: String = "", urls: [String] = [], notes: String = "") {
+    public init(
+        title: String,
+        username: String = "",
+        password: String = "",
+        urls: [String] = [],
+        notes: String = "",
+        oneTimePassword: String = "",
+        passwordHistory: [PasswordHistoryEntry] = []
+    ) {
         self.title = title
         self.username = username
         self.password = password
         self.urls = urls
         self.notes = notes
+        self.oneTimePassword = oneTimePassword
+        self.passwordHistory = passwordHistory
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title, username, password, urls, notes, oneTimePassword, passwordHistory
+    }
+
+    /// Fields added after stage 2 are optional, so vaults written by older versions still open.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        username = try container.decodeIfPresent(String.self, forKey: .username) ?? ""
+        password = try container.decodeIfPresent(String.self, forKey: .password) ?? ""
+        urls = try container.decodeIfPresent([String].self, forKey: .urls) ?? []
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        oneTimePassword = try container.decodeIfPresent(String.self, forKey: .oneTimePassword) ?? ""
+        passwordHistory = try container.decodeIfPresent([PasswordHistoryEntry].self, forKey: .passwordHistory) ?? []
+    }
+
+    /// The same login after the user saved `newer`: if the password changed, the old one goes to the history.
+    public func recordingPasswordChange(to newer: LoginItem, at date: Date) -> LoginItem {
+        var result = newer
+        result.passwordHistory = passwordHistory
+        if !password.isEmpty, password != newer.password {
+            result.passwordHistory.insert(PasswordHistoryEntry(password: password, replacedAt: date), at: 0)
+        }
+        result.passwordHistory = Array(result.passwordHistory.prefix(Self.historyLimit))
+        return result
+    }
+}
+
+public struct PasswordHistoryEntry: Codable, Sendable, Equatable, Hashable {
+    public var password: String
+    /// When this password stopped being the current one.
+    public var replacedAt: Date
+
+    public init(password: String, replacedAt: Date) {
+        self.password = password
+        self.replacedAt = replacedAt
     }
 }
 

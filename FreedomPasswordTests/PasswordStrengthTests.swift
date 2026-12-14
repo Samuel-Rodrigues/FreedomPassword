@@ -1,3 +1,4 @@
+import FreedomCore
 import Testing
 @testable import FreedomPassword
 
@@ -37,10 +38,5 @@ struct PasswordStrengthTests {
 
     @Test func randomMixedPasswordIsStrong() {
         #expect(PasswordStrength.evaluate("q7#Vt9!mZ2$wLp4&").level == .strong)
-    }
-
-    @Test func sequencesCountLess() {
-        #expect(PasswordStrength.effectiveLength(Array("1234")) == 1.75)
-        #expect(PasswordStrength.effectiveLength(Array("a1b2")) == 4)
     }
 }

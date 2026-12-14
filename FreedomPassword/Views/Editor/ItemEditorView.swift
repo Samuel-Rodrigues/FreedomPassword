@@ -1,5 +1,6 @@
 import FreedomCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Editable copy of an item's fields; `item(from:)` builds the item to save.
 nonisolated struct ItemDraft: Equatable {
@@ -9,6 +10,7 @@ nonisolated struct ItemDraft: Equatable {
     var password = ""
     var urls: [String] = [""]
     var notes = ""
+    var oneTimePassword = ""
     var cardholderName = ""
     var cardNumber = ""
     var expirationMonth: Int?
@@ -29,6 +31,7 @@ nonisolated struct ItemDraft: Equatable {
             password = login.password
             urls = login.urls.isEmpty ? [""] : login.urls
             notes = login.notes
+            oneTimePassword = login.oneTimePassword
         case .secureNote(let note):
             title = note.title
             notes = note.text
@@ -46,12 +49,25 @@ nonisolated struct ItemDraft: Equatable {
 
     var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Error for the 2FA field, or nil when it is empty or valid.
+    var oneTimePasswordProblem: String? {
+        let text = oneTimePassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard kind == .login, !text.isEmpty else { return nil }
+        do {
+            _ = try TOTP(parsing: text)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     var content: ItemContent {
         switch kind {
         case .login:
             let sites = urls.map(ItemFormatting.normalizedURL).filter { !$0.isEmpty }
             return .login(LoginItem(title: trimmedTitle, username: username.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    password: password, urls: sites, notes: notes))
+                                    password: password, urls: sites, notes: notes,
+                                    oneTimePassword: oneTimePassword.trimmingCharacters(in: .whitespacesAndNewlines)))
         case .secureNote:
             return .secureNote(SecureNote(title: trimmedTitle, text: notes))
         case .card:
@@ -94,7 +110,11 @@ struct ItemEditorView: View {
         self.onSave = onSave
     }
 
-    private var canSave: Bool { !draft.trimmedTitle.isEmpty }
+    @State private var showGenerator = false
+    @State private var qrError: String?
+    @State private var isDroppingImage = false
+
+    private var canSave: Bool { !draft.trimmedTitle.isEmpty && draft.oneTimePasswordProblem == nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -112,7 +132,7 @@ struct ItemEditorView: View {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
                         TextField("Título", text: $draft.title, prompt: Text(titlePrompt))
                             .focused($titleFocused)
-                        if titleTouched && !canSave {
+                        if titleTouched && draft.trimmedTitle.isEmpty {
                             InlineError(message: "Dê um título ao item para salvar.")
                         }
                     }
@@ -173,11 +193,14 @@ struct ItemEditorView: View {
                     PasswordField(title: "Senha", text: $draft.password)
                         .frame(minWidth: 220)
                     Button {
-                        if let generated = try? PasswordGenerator.random() { draft.password = generated }
+                        showGenerator = true
                     } label: {
                         Label("Gerar", systemImage: "wand.and.stars")
                     }
-                    .help("Gerar uma senha aleatória de \(PasswordGenerator.defaultLength) caracteres")
+                    .help("Abrir o gerador de senhas")
+                    .popover(isPresented: $showGenerator, arrowEdge: .bottom) {
+                        PasswordGeneratorView(mode: .use { draft.password = $0 })
+                    }
                 }
             }
         }
@@ -205,7 +228,61 @@ struct ItemEditorView: View {
             }
             .buttonStyle(.borderless)
         }
+        oneTimePasswordSection
         notesSection("Notas")
+    }
+
+    private var oneTimePasswordSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                TextField("Chave 2FA", text: $draft.oneTimePassword, prompt: Text("Chave ou link otpauth://"))
+                    .labelsHidden()
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+                    .onChange(of: draft.oneTimePassword) { _, _ in qrError = nil }
+                if let problem = draft.oneTimePasswordProblem {
+                    InlineError(message: problem)
+                } else if let qrError {
+                    InlineError(message: qrError)
+                }
+            }
+            Button {
+                chooseQRImage()
+            } label: {
+                Label("Ler QR code de imagem…", systemImage: "qrcode.viewfinder")
+            }
+            .buttonStyle(.borderless)
+        } header: {
+            Text("Verificação em duas etapas")
+        } footer: {
+            Text("Cole a chave que o site mostra ao ativar a verificação em duas etapas, ou arraste para cá uma imagem do QR code.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first else { return false }
+            readQR(at: url)
+            return true
+        } isTargeted: { isDroppingImage = $0 }
+        .listRowBackground(isDroppingImage ? Color.fpAccent.opacity(0.12) : nil)
+    }
+
+    private func chooseQRImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.message = "Escolha uma imagem com o QR code da verificação em duas etapas"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        readQR(at: url)
+    }
+
+    private func readQR(at url: URL) {
+        do {
+            draft.oneTimePassword = try QRCodeReader.oneTimePasswordLink(inImageAt: url)
+            qrError = nil
+        } catch {
+            qrError = error.localizedDescription
+        }
     }
 
     @ViewBuilder
@@ -273,7 +350,7 @@ struct ItemEditorView: View {
     private func save() {
         titleTouched = true
         guard canSave else {
-            titleFocused = true
+            if draft.trimmedTitle.isEmpty { titleFocused = true }
             return
         }
         do {

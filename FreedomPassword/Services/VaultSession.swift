@@ -33,7 +33,14 @@ final class VaultSession {
 
     private(set) var phase: Phase = .loading
     /// Decrypted items; empty unless unlocked.
-    private(set) var items: [VaultItem] = []
+    private(set) var items: [VaultItem] = [] {
+        didSet { watchtower = Watchtower.analyze(items) }
+    }
+    /// Weak and reused passwords among `items`.
+    private(set) var watchtower = Watchtower.Report()
+    /// Breach counts from the last "Verificar agora" (memory only, cleared on lock); nil = not checked yet.
+    private(set) var breaches: [UUID: Int]?
+    private(set) var breachCheckedAt: Date?
     /// Locked, and this Mac has no Secret Key for the vault: the unlock screen asks for it.
     private(set) var secretKeyMissing = false
     private(set) var touchIDEnabled = false
@@ -43,6 +50,7 @@ final class VaultSession {
     let storage: VaultStorage
     @ObservationIgnored let secretKeys: any SecretKeyStoring
     @ObservationIgnored let biometrics: any BiometricUnlocking
+    @ObservationIgnored let breachFetcher: any BreachRangeFetching
     @ObservationIgnored private let iterations: Int
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -55,16 +63,19 @@ final class VaultSession {
         storage: VaultStorage = VaultStorage(location: .standard),
         secretKeys: any SecretKeyStoring = KeychainSecretKeyStore(),
         biometrics: (any BiometricUnlocking)? = nil,
+        breachFetcher: any BreachRangeFetching = PwnedPasswordsClient(),
         iterations: Int = KDFParameters.defaultIterations,
         defaults: UserDefaults = .standard
     ) {
         self.storage = storage
         self.secretKeys = secretKeys
         self.biometrics = biometrics ?? SecureEnclaveBiometricUnlock(fileURL: storage.location.biometricURL)
+        self.breachFetcher = breachFetcher
         self.iterations = iterations
         self.defaults = defaults
     }
 
+    var findings: WatchtowerFindings { WatchtowerFindings(report: watchtower, breaches: breaches) }
     var vaultID: UUID? { file?.header.vaultID }
     var createdAt: Date? { file?.header.createdAt }
     var isUnlocked: Bool { phase == .unlocked }
@@ -185,6 +196,8 @@ final class VaultSession {
         vault = nil
         unlockKey = nil
         items = []
+        breaches = nil
+        breachCheckedAt = nil
         unreadableItemCount = 0
         phase = .locked
     }
@@ -214,6 +227,12 @@ final class VaultSession {
         guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         var item = item
         item.modifiedAt = now
+        // A changed login password goes to the item's history.
+        if case .login(let newLogin) = item.content,
+           let existing = items.first(where: { $0.id == item.id }),
+           case .login(let oldLogin) = existing.content {
+            item.content = .login(oldLogin.recordingPasswordChange(to: newLogin, at: now))
+        }
         let index = newFile.items.firstIndex { $0.id == item.id }
         let version = (index.map { newFile.items[$0].version } ?? 0) + 1
         let record = try vault.seal(item, version: version)
@@ -224,6 +243,10 @@ final class VaultSession {
         }
         try write(newFile)
         if let position = items.firstIndex(where: { $0.id == item.id }) {
+            if case .login(let old) = items[position].content, case .login(let new) = item.content,
+               old.password != new.password {
+                breaches?[item.id] = nil // the old result no longer applies
+            }
             items[position] = item
         } else {
             items.append(item)
@@ -235,6 +258,7 @@ final class VaultSession {
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         items.removeAll { $0.id == id }
+        breaches?[id] = nil
     }
 
     func toggleFavorite(id: VaultItem.ID) throws {
@@ -246,6 +270,17 @@ final class VaultSession {
     func item(id: VaultItem.ID?) -> VaultItem? {
         guard let id else { return nil }
         return items.first { $0.id == id }
+    }
+
+    // MARK: - Watchtower
+
+    /// Checks every login password against Have I Been Pwned (k-anonymity). Only runs when the user asks.
+    func checkBreaches(now: Date = .now) async throws {
+        guard phase == .unlocked else { throw SessionError.notUnlocked }
+        let found = try await BreachCheck.run(items: items, fetcher: breachFetcher)
+        guard phase == .unlocked else { return } // locked meanwhile: drop the result
+        breaches = found
+        breachCheckedAt = now
     }
 
     // MARK: - Settings actions

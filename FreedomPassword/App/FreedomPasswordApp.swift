@@ -14,6 +14,13 @@ struct FreedomPasswordApp: App {
         .windowResizability(.contentSize)
         .commands { AppCommands(session: model.session) }
 
+        Window("Gerador de senhas", id: PasswordGeneratorView.windowID) {
+            PasswordGeneratorView(mode: .copy)
+                .environment(model.clipboard)
+                .overlay(alignment: .bottom) { CopyFeedbackStrip().environment(model.clipboard) }
+        }
+        .windowResizability(.contentSize)
+
         Settings {
             SettingsView()
                 .environment(model.session)
@@ -31,6 +38,7 @@ struct ItemActions {
     var toggleFavorite: (() -> Void)?
     var copyPassword: (() -> Void)?
     var copyUsername: (() -> Void)?
+    var copyOneTimeCode: (() -> Void)?
 }
 
 extension FocusedValues {
@@ -67,6 +75,9 @@ struct AppCommands: Commands {
             Button("Copiar usuário") { actions?.copyUsername?() }
                 .keyboardShortcut("b")
                 .disabled(actions?.copyUsername == nil)
+            Button("Copiar código 2FA") { actions?.copyOneTimeCode?() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(actions?.copyOneTimeCode == nil)
             Divider()
             Button("Excluir…") { actions?.delete?() }
                 .keyboardShortcut(.delete)
@@ -76,6 +87,18 @@ struct AppCommands: Commands {
             Button("Bloquear") { session.lock() }
                 .keyboardShortcut("l")
                 .disabled(!session.isUnlocked)
+            Divider()
+            OpenGeneratorButton()
         }
+    }
+}
+
+/// Opens the standalone generator window (works locked too: it does not touch the vault).
+private struct OpenGeneratorButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Gerador de senhas…") { openWindow(id: PasswordGeneratorView.windowID) }
+            .keyboardShortcut("g", modifiers: [.command, .shift])
     }
 }

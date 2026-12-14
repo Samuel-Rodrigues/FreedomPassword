@@ -13,6 +13,8 @@ public enum FreedomCoreError: Error, Equatable, Sendable {
     case corruptedItem
     case unsupportedFormat
     case unsupportedFormatVersion(Int)
+    /// Not a base32 TOTP key nor an `otpauth://totp` link, or unsupported parameters.
+    case invalidOneTimePassword
 }
 
 extension FreedomCoreError: LocalizedError {
@@ -36,6 +38,8 @@ extension FreedomCoreError: LocalizedError {
             "Este arquivo não é um cofre do Freedom Password."
         case .unsupportedFormatVersion(let version):
             "Este cofre usa a versão \(version) do formato, que esta versão do app não reconhece."
+        case .invalidOneTimePassword:
+            "Não é uma chave 2FA válida. Cole a chave em base32 ou o link otpauth://."
         }
     }
 }

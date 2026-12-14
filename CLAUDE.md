@@ -57,6 +57,21 @@ scripts/instalar.sh --abrir
 - Busca: título, usuário, sites e nome no cartão; senhas, números de cartão e texto de notas não entram na busca.
 - Kit de Emergência: PDF A4 gerado em memória (`ImageRenderer`), só vai para o disco onde o usuário salvar.
 
+## Etapa 3 — gerador, 2FA, Vigilância, histórico
+- FreedomCore: `PasswordGenerator`/`PasswordRecipe` (aleatória e frase-senha, escolha sem viés), `Wordlist.portuguese`
+  (~2.100 palavras próprias, sem acento, em `WordlistPortuguese.swift`), `TOTP` (RFC 6238/4226, base32 e
+  `otpauth://`), `PasswordStrength` (movido do app; textos pt-BR ficam no app), `Watchtower` (fracas/repetidas) e
+  `PwnedPasswords` (k-anonimato).
+- `LoginItem` ganhou `oneTimePassword` e `passwordHistory` com `decodeIfPresent`: cofres antigos continuam abrindo.
+  Campo novo em item = sempre opcional na decodificação, com teste.
+- Histórico: `VaultSession.save` aplica `recordingPasswordChange` (até 20 senhas).
+- Vazadas: só com o botão "Verificar agora"; `PwnedPasswordsClient` manda o prefixo de 5 caracteres com
+  `Add-Padding: true`; resultado só em memória (`VaultSession.breaches`), limpo ao bloquear e ao trocar a senha do item.
+- QR code de 2FA: `QRCodeReader` (Core Image), de arquivo ou arrastando a imagem para o editor.
+- Lição (14/12/2026): `.fixedSize(horizontal: false, vertical: true)` em texto dentro de uma coluna do
+  `NavigationSplitView` explode a altura mínima (o texto é medido com largura mínima) e a janela inteira fica
+  deslocada. Cabeçalhos de coluna vão em `.safeAreaInset(edge: .top)` e sem `fixedSize`.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

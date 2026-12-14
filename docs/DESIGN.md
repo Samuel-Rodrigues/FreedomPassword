@@ -191,3 +191,47 @@ Três passos com indicador "Passo 1 de 3" em texto (não só bolinhas).
 - [ ] Erros junto ao campo e persistentes; confirmação antes de excluir.
 - [ ] Campos de senha aceitam colar.
 - [ ] Tokens de cor em todo lugar, nada de hex nas views.
+
+## 9. Etapa 3 — gerador, 2FA, Vigilância e histórico
+
+Buscas na skill **UI UX Pro Max** (`--domain ux`: "countdown timer", "password generator options", "security alerts
+severity", "status badge count", "empty state", "live region"; `--stack swiftui`: "list", "timer", "popover"). O banco
+não tem regra específica para contador regressivo nem popover em SwiftUI: nesses pontos vale a convenção do macOS. Regras
+da skill aplicadas: *aceitar colar* em campos de código, *atualização de selo com texto* (não só número), *estado vazio
+com ação*, *erro persistente junto ao campo*, *confirmação breve*, *List para conteúdo rolável*.
+
+### 9.1 Gerador de senhas
+- Abre em **popover** a partir do botão "Gerar" do editor e numa janela própria pelo menu *Cofre › Gerador de senhas…*
+  (⌘⇧G), que tem "Copiar" no lugar de "Usar".
+- Topo: a senha gerada em SF Mono (mesmas cores de dígitos/símbolos da senha revelada) + medidor de força + botão
+  `arrow.clockwise` "Gerar outra".
+- `Picker` segmentado **Aleatória | Frase-senha**.
+  - Aleatória: comprimento (slider 8–64 + número), maiúsculas, números, símbolos, "Evitar caracteres parecidos".
+  - Frase-senha: número de palavras (3–10, padrão 6 ≈ 66 bits), separador (hífen, espaço, ponto, sublinhado), "Iniciais maiúsculas",
+    "Incluir um número". Palavras em português, sem acento (lista própria do app).
+- Botão principal "Usar esta senha" (editor) ou "Copiar" (janela). As opções ficam lembradas.
+
+### 9.2 Código 2FA (TOTP)
+- **Editor de login**: seção "Verificação em duas etapas" com campo "Chave ou link otpauth://" (aceita colar),
+  botão "Ler QR code de imagem…" (`qrcode.viewfinder`) e arrastar uma imagem para a seção. Erro persistente abaixo do
+  campo ("Não é uma chave 2FA válida. Cole a chave em base32 ou o link otpauth://").
+- **Detalhe**: linha "código 2FA" com o código em SF Mono separado em grupos de 3 ("123 456") e um anel de contagem
+  (`fpAccent`, vira `fpWarning` nos últimos 5 s) com os segundos em texto ao lado. Clique copia (concealed; limpo ao
+  fim do período). O leitor de tela lê "código 2FA 123 456, válido por 18 segundos" ao focar — o contador **não** é
+  anunciado a cada segundo.
+
+### 9.3 Vigilância
+- Nova seção da sidebar **"Vigilância"**: *Senhas fracas* (`exclamationmark.shield`), *Senhas repetidas*
+  (`arrow.triangle.2.circlepath`), *Senhas vazadas* (`exclamationmark.triangle`). Contagem à direita só quando > 0,
+  com rótulo de acessibilidade completo ("3 senhas fracas").
+- A lista da coluna do meio tem um cabeçalho explicando o problema e o que fazer, e cada linha mostra o motivo
+  (ex.: "Repetida em 3 itens", "Fraca", "Em 12.345 vazamentos").
+- *Senhas vazadas* só consulta a internet quando o usuário clica **"Verificar agora"**, com texto explicando o
+  método (k-anonimato do Have I Been Pwned: só os 5 primeiros caracteres do SHA-1 saem do Mac). Resultado só em
+  memória, apagado ao bloquear.
+- Estados vazios positivos: "Nenhuma senha fraca" com `checkmark.shield` em `fpSuccess`.
+
+### 9.4 Histórico de senhas
+- Ao salvar um login com senha diferente, a anterior vai para o histórico do item (até 20).
+- No detalhe, abaixo dos campos: `DisclosureGroup` "Histórico de senhas (n)", fechado por padrão; cada linha mostra a
+  senha oculta, a data em que foi trocada e os botões Mostrar/Copiar.
