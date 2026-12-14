@@ -21,6 +21,14 @@ nonisolated struct VaultLocation: Sendable {
 
     static var standard: VaultLocation {
         if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            #if DEBUG
+            // Debug only: lets the AutoFill extension (which takes no launch arguments) open a test vault in the
+            // shared folder. Set with `defaults write <group container>/Library/Preferences/<group> debugVaultSubfolder <name>`.
+            if let test = UserDefaults(suiteName: appGroup)?.string(forKey: "debugVaultSubfolder"), !test.isEmpty,
+               !test.contains("/"), test != "Freedom Password" {
+                return VaultLocation(directory: group.appending(path: test, directoryHint: .isDirectory))
+            }
+            #endif
             return VaultLocation(directory: group.appending(path: "Freedom Password", directoryHint: .isDirectory))
         }
         return legacyMac
