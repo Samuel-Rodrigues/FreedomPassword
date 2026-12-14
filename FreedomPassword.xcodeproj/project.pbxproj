@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		FD43114E95A79C2F9B4E6A2D /* FreedomCore in Frameworks */ = {isa = PBXBuildFile; productRef = D993F9503A7D2BD7ABD12640 /* FreedomCore */; };
+		2EC2CD2AF216FCBED44C9930 /* FreedomCore in Frameworks */ = {isa = PBXBuildFile; productRef = 07D5F46DB6EF0594B4303FFE /* FreedomCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -23,6 +24,7 @@
 /* Begin PBXFileReference section */
 		CF95978D8369167CA6E2515A /* Freedom Password.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Freedom Password.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1B8F79AF83E4667D143F72AA /* FreedomPasswordTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FreedomPasswordTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		85164098EFA6CB3231C90CC7 /* Freedom Password.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Freedom Password.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -34,6 +36,16 @@
 		FD43930C31D15D7391F5B2DC /* FreedomPasswordTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = FreedomPasswordTests;
+			sourceTree = "<group>";
+		};
+		2EDA56B1B0BEF7A4533FCEA9 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		F5DF333D05901DEF109DBB62 /* FreedomPasswordiOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FreedomPasswordiOS;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -54,12 +66,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7A5C6F8EB19365392F1DDD2D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2EC2CD2AF216FCBED44C9930 /* FreedomCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		F2F48F5D7BEB64304C2A0383 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				85164098EFA6CB3231C90CC7 /* Freedom Password.app */,
 				CF95978D8369167CA6E2515A /* Freedom Password.app */,
 				1B8F79AF83E4667D143F72AA /* FreedomPasswordTests.xctest */,
 			);
@@ -71,6 +92,8 @@
 			children = (
 				0D6AF8A20FF2849DB0E5F312 /* FreedomPassword */,
 				FD43930C31D15D7391F5B2DC /* FreedomPasswordTests */,
+				2EDA56B1B0BEF7A4533FCEA9 /* Shared */,
+				F5DF333D05901DEF109DBB62 /* FreedomPasswordiOS */,
 				F2F48F5D7BEB64304C2A0383 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -115,6 +138,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				0D6AF8A20FF2849DB0E5F312 /* FreedomPassword */,
+				2EDA56B1B0BEF7A4533FCEA9 /* Shared */,
 			);
 			name = FreedomPassword;
 			packageProductDependencies = (
@@ -122,6 +146,30 @@
 			);
 			productName = FreedomPassword;
 			productReference = CF95978D8369167CA6E2515A /* Freedom Password.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FB1CDD16F8B5085F9C97E3F0 /* FreedomPasswordiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BA7F42DB76E0F4329E65579C /* Build configuration list for PBXNativeTarget "FreedomPasswordiOS" */;
+			buildPhases = (
+				5486669C397D63E0900F830D /* Sources */,
+				7A5C6F8EB19365392F1DDD2D /* Frameworks */,
+				0962F475C12D7BC79B8884C1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F5DF333D05901DEF109DBB62 /* FreedomPasswordiOS */,
+				2EDA56B1B0BEF7A4533FCEA9 /* Shared */,
+			);
+			name = FreedomPasswordiOS;
+			packageProductDependencies = (
+				07D5F46DB6EF0594B4303FFE /* FreedomCore */,
+			);
+			productName = FreedomPasswordiOS;
+			productReference = 85164098EFA6CB3231C90CC7 /* Freedom Password.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -134,6 +182,9 @@
 				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
+					FB1CDD16F8B5085F9C97E3F0 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 					483880FF292F665D2694CD34 = {
 						CreatedOnToolsVersion = 27.2;
 						TestTargetID = 565EB7D6641C50D8AB14A466;
@@ -162,6 +213,7 @@
 			targets = (
 				565EB7D6641C50D8AB14A466 /* FreedomPassword */,
 				483880FF292F665D2694CD34 /* FreedomPasswordTests */,
+				FB1CDD16F8B5085F9C97E3F0 /* FreedomPasswordiOS */,
 			);
 		};
 /* End PBXProject section */
@@ -181,6 +233,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0962F475C12D7BC79B8884C1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -192,6 +251,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		1DF8D88DF5E7671DBC1E37CA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5486669C397D63E0900F830D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -447,6 +513,91 @@
 			};
 			name = Debug;
 		};
+		748BA662FDE68893CC879498 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/FreedomPasswordiOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UD9LSJAYDC;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Freedom Password";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Para ler o QR code da Chave Secreta mostrado no Mac e QR codes de verificação em duas etapas. Nada é gravado.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Para desbloquear o cofre e confirmar itens sensíveis com o Face ID.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword;
+				PRODUCT_MODULE_NAME = FreedomPasswordiOS;
+				PRODUCT_NAME = "Freedom Password";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		1D1487E7B0BA80F0B4FE2415 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Config/FreedomPasswordiOS-Release.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UD9LSJAYDC;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Freedom Password";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Para ler o QR code da Chave Secreta mostrado no Mac e QR codes de verificação em duas etapas. Nada é gravado.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Para desbloquear o cofre e confirmar itens sensíveis com o Face ID.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword;
+				PRODUCT_MODULE_NAME = FreedomPasswordiOS;
+				PRODUCT_NAME = "Freedom Password";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -477,6 +628,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		BA7F42DB76E0F4329E65579C /* Build configuration list for PBXNativeTarget "FreedomPasswordiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				748BA662FDE68893CC879498 /* Debug */,
+				1D1487E7B0BA80F0B4FE2415 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -489,6 +649,11 @@
 /* Begin XCSwiftPackageProductDependency section */
 		D993F9503A7D2BD7ABD12640 /* FreedomCore */ = {
 			isa = XCSwiftPackageProductDependency;
+			productName = FreedomCore;
+		};
+		07D5F46DB6EF0594B4303FFE /* FreedomCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FB5877E737C1C2E361BDC50A /* XCLocalSwiftPackageReference "FreedomCore" */;
 			productName = FreedomCore;
 		};
 /* End XCSwiftPackageProductDependency section */

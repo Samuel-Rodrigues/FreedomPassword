@@ -124,6 +124,22 @@ scripts/instalar.sh --abrir
 - O binário Release não contém os argumentos de Debug (confira com `grep -a -o debugDemoVault`), nem
   `get-task-allow`; hardened runtime ligado.
 
+## iPhone (etapa 5)
+- Alvo `FreedomPasswordiOS` (pasta `FreedomPasswordiOS/`, esquema `FreedomPasswordiOS`, iOS 17+, iPhone, retrato) e o
+  código comum em **`Shared/`** (pasta sincronizada nos dois alvos do app: cofre, Chave Secreta, biometria, iCloud,
+  modelos, componentes e o PDF do Kit). Só o que é de cada plataforma fica em `FreedomPassword/` (AppKit) ou
+  `FreedomPasswordiOS/` (UIKit/SwiftUI do iPhone, `ClipboardManager` com `UIPasteboard` local e com validade).
+- iPhone: cofre no **App Group** `group.com.samuelrodrigues.FreedomPassword` (para o AutoFill), gravado com
+  `.completeFileProtection`; Chave Secreta no Keychain (data protection) no grupo `…FreedomPassword.shared`, o primeiro de
+  `keychain-access-groups` (é o padrão sem `kSecAttrAccessGroup`). Entitlements: `Config/FreedomPasswordiOS.entitlements`
+  (Debug: iCloud de desenvolvimento) e `-Release.entitlements` (produção, como o Mac instalado). `CloudEnvironment` no
+  iOS: Debug = desenvolvimento, Release = produção.
+- Comandos: `xcodebuild … -scheme FreedomPasswordiOS -destination 'generic/platform=iOS Simulator' build` e, para o
+  aparelho, `-destination 'generic/platform=iOS' -configuration Release` (perfil criado pelo `-allowProvisioningUpdates`).
+  Demo (só Debug): `xcrun simctl launch booted com.samuelrodrigues.FreedomPassword -debugDemoVault YES`.
+- Tela coberta fora de primeiro plano e durante gravação/espelhamento (`sceneCaptureState`); bloqueio ao sair do app
+  conforme `lockOnLeaveSeconds` (0 = na hora). QR codes: VisionKit `DataScannerViewController` ou foto (`QRCodeReader`).
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

@@ -12,6 +12,8 @@ nonisolated enum SettingsKey {
     static let sortOrder = "itemSortOrder"
     static let syncEnabled = "syncEnabled"
     static let hideFromScreenCapture = "hideFromScreenCapture"
+    /// iPhone: lock this long after leaving the app (0 = immediately).
+    static let lockOnLeaveSeconds = "lockOnLeaveSeconds"
 
     static var defaults: [String: Any] {
         [
@@ -23,10 +25,12 @@ nonisolated enum SettingsKey {
             sortOrder: ItemSortOrder.name.rawValue,
             syncEnabled: true,
             hideFromScreenCapture: true,
+            lockOnLeaveSeconds: 0,
         ]
     }
 
     static let autoLockChoices = [1, 5, 15, 30, 60, 0]
     static let clipboardChoices = [30, 60, 120, 0]
     static let backupChoices = [5, 10, 20, 50]
+    static let lockOnLeaveChoices = [0, 60, 300, 900]
 }

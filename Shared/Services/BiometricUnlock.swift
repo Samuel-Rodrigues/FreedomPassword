@@ -13,6 +13,23 @@ nonisolated protocol BiometricUnlocking: Sendable {
     func disable()
 }
 
+/// "Face ID", "Touch ID" or "Optic ID", for the texts.
+nonisolated enum Biometry {
+    static var name: String {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        switch context.biometryType {
+        case .faceID: return "Face ID"
+        case .opticID: return "Optic ID"
+        default: return "Touch ID"
+        }
+    }
+
+    static var symbolName: String {
+        name == "Face ID" ? "faceid" : (name == "Optic ID" ? "opticid" : "touchid")
+    }
+}
+
 nonisolated enum BiometricError: LocalizedError, Equatable {
     case unavailable
     case notEnabled
@@ -22,11 +39,12 @@ nonisolated enum BiometricError: LocalizedError, Equatable {
     case failed(String)
 
     var errorDescription: String? {
-        switch self {
-        case .unavailable: "O Touch ID não está disponível neste Mac."
-        case .notEnabled: "O Touch ID não está ativado para este cofre."
+        let name = Biometry.name
+        return switch self {
+        case .unavailable: "O \(name) não está disponível neste aparelho."
+        case .notEnabled: "O \(name) não está ativado para este cofre."
         case .cancelled: nil
-        case .invalidated: "As digitais do Touch ID mudaram. Desbloqueie com a senha mestra para ativá-lo de novo."
+        case .invalidated: "O \(name) mudou (digitais ou rosto cadastrados). Desbloqueie com a senha mestra para ativá-lo de novo."
         case .failed(let message): message
         }
     }

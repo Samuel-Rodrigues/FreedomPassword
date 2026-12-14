@@ -10,7 +10,15 @@ nonisolated struct VaultLocation: Sendable {
     /// Touch ID record: a Secure Enclave key blob plus the unlock key sealed to it (useless on any other Mac).
     var biometricURL: URL { directory.appending(path: "touchid.json") }
 
+    /// App Group shared with the AutoFill extension on iOS.
+    static let appGroup = "group.com.samuelrodrigues.FreedomPassword"
+
     static var standard: VaultLocation {
+        #if os(iOS)
+        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            return VaultLocation(directory: group.appending(path: "Freedom Password", directoryHint: .isDirectory))
+        }
+        #endif
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return VaultLocation(directory: support.appending(path: "Freedom Password", directoryHint: .isDirectory))
     }
@@ -39,7 +47,12 @@ nonisolated struct VaultStorage: Sendable {
             try backUpCurrentVaultIfDue(now: now)
             try pruneBackups(keeping: backupsToKeep)
         }
+        #if os(iOS)
+        // Readable only while the iPhone is unlocked.
+        try file.encoded().write(to: location.vaultURL, options: [.atomic, .completeFileProtection])
+        #else
         try file.encoded().write(to: location.vaultURL, options: .atomic)
+        #endif
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: location.vaultURL.path)
     }
 

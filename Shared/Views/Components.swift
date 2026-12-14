@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import FreedomCore
 import SwiftUI
 
@@ -26,10 +28,18 @@ struct AppIconView: View {
     var size: CGFloat
 
     var body: some View {
-        Image(nsImage: NSApp.applicationIconImage)
+        icon
             .resizable()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+
+    private var icon: Image {
+        #if os(macOS)
+        Image(nsImage: NSApp.applicationIconImage)
+        #else
+        Image("AppIconImage") // same artwork as the app icon, in the iOS asset catalog
+        #endif
     }
 }
 

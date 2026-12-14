@@ -9,11 +9,21 @@ nonisolated enum CloudEnvironment: String, Sendable {
     case production
 
     static let current: CloudEnvironment = {
+        #if os(macOS)
         guard let task = SecTaskCreateFromSelf(nil),
               let value = SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-container-environment" as CFString, nil)
         else { return .development }
         let text = (value as? String) ?? ((value as? [String])?.first ?? "")
         return text.caseInsensitiveCompare("Production") == .orderedSame ? .production : .development
+        #else
+        // iOS cannot read its own entitlements: Release builds carry the Production entitlement
+        // (Config/FreedomPasswordiOS-Release.entitlements), Debug builds use Development.
+        #if DEBUG
+        return .development
+        #else
+        return .production
+        #endif
+        #endif
     }()
 
     /// Sync state file for this environment, so a production build never reads the

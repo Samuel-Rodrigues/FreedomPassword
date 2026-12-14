@@ -1,4 +1,3 @@
-import AppKit
 import CoreImage
 
 /// Reads QR codes from images with Core Image (no network, nothing stored).
