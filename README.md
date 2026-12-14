@@ -8,7 +8,7 @@
 
 A native app written in Swift and SwiftUI, using only Apple's cryptography (CryptoKit, CommonCrypto, Security) and no third-party dependencies.
 
-> **The app is currently in Portuguese (pt-BR) only.** Version 0.5: the Mac app works day to day, with AutoFill and import from 1Password. The iPhone app is in testing (build it from source for now) and a Chrome extension is planned.
+> **The app is currently in Portuguese (pt-BR) only.** Version 0.6: the Mac app works day to day, with AutoFill and import from 1Password. The iPhone app is in testing (build it from source for now) and a Chrome extension is planned.
 
 ## Download
 
@@ -34,6 +34,8 @@ Requires **macOS 14 (Sonoma) or later**. Sync uses the iCloud account signed in 
 - iCloud changes are checked: a vault header not signed with your vault key, an item that does not open with it, or an older version of an item sent again are all refused.
 - Auto-lock after inactivity, when the screen locks and when the Mac sleeps. Rotating local backups.
 - **AutoFill** in Safari and apps: pick the site's login and fill it with Touch ID; also fills 2FA codes (macOS 15+). Turn it on in System Settings › General › AutoFill & Passwords.
+- **Trash** ("Itens apagados"): deleted items stay 30 days and can be restored; deletions coming from iCloud go there too.
+- **Vault backup** (File › Backup do cofre…): export an encrypted copy to keep outside iCloud and restore missing items from it.
 - **Import from 1Password** (File › Importar do 1Password…): reads the `.1pux` export with logins, 2FA, history, cards, notes and every other item type, shows a summary before writing and skips what is already in the vault.
 
 ## How your data is protected
