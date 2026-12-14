@@ -276,3 +276,64 @@ Mesmas regras da skill aplicadas antes (erro persistente junto ao campo, confirm
   `fpSuccess` com `checkmark.shield.fill`, erro junto ao campo dizendo o que fazer.
 - **Aviso de segurança da sincronização:** linha "Mudança recusada" (`exclamationmark.shield`, `fpWarning`) acima do status
   no rodapé da sidebar e o texto completo em Ajustes › Cofre › iCloud.
+
+## 12. iPhone (etapa 5)
+
+Gerado com a skill **UI UX Pro Max**: `--design-system "password manager security mobile app iOS"` (densidade 6,
+variância 2, movimento 2) confirmou a mesma direção do Mac — **Minimalismo e estilo suíço**, azul-cofre + verde-seguro,
+sem decoração, nunca só cor. Buscas complementares: `--stack swiftui` ("navigation stack tab", "list swipe actions"),
+`--domain ux` ("touch target size spacing", "bottom navigation limit", "swipe gesture discoverability") e o checklist de
+`references/pro-rules.md` (apps nativos). Como no Mac, ficam de fora as partes web do resultado (fonte do Google,
+GSAP, seções de landing page). Algumas buscas voltaram fora do tema (mapas, foco de web) e foram ignoradas.
+
+### 12.1 Regras da skill aplicadas no iPhone
+- **Alvos de toque ≥ 44 × 44 pt** e 8 pt entre eles; ícones menores ganham área de toque ampliada.
+- **Safe areas** respeitadas (notch, Dynamic Island, indicador de início); listas com inset para não ficarem atrás da
+  barra de abas nem do aviso de cópia.
+- **Feedback de toque** em até ~150 ms (destaque nativo) + **háptico** (`sensoryFeedback`): sucesso ao copiar, aviso em erro.
+- **Gestos:** um gesto por região; deslizar na lista é atalho, **nunca o único caminho** (tudo também no menu de contexto
+  e no detalhe). Nada de gesto horizontal no conteúdo principal além das ações de linha do sistema.
+- **Navegação:** `TabView` com 4 abas (≤ 5) e `NavigationStack` + `navigationDestination` em cada uma; voltar sempre
+  previsível.
+- **Tipografia:** estilos de texto do sistema com **Dynamic Type** (até os tamanhos de acessibilidade, sem cortar);
+  SF Mono para segredos. Mesmos tokens de cor do Mac (Asset Catalog compartilhado), contraste medido nos dois modos.
+- **VoiceOver:** ordem = ordem visual, botões de ícone com nome, ícones decorativos ocultos, código 2FA lido com o tempo.
+- **Autenticação acessível:** Face ID primeiro, senha mestra sempre disponível, colar permitido em todos os campos.
+
+### 12.2 Estrutura
+
+| Aba | Ícone | Conteúdo |
+|---|---|---|
+| **Cofre** | `lock.shield` | Lista com busca, filtro (Todos, Favoritos, Logins, Notas, Cartões) e **+** |
+| **Gerador** | `wand.and.stars` | Gerador completo com "Copiar" |
+| **Vigilância** | `exclamationmark.shield` | Resumo (fracas, repetidas, vazadas) → lista de cada problema |
+| **Ajustes** | `gearshape` | Segurança, iCloud, Cofre, Sobre |
+
+### 12.3 Telas
+- **Primeiro uso:** "Bem-vindo" com o ícone e dois caminhos. Se o iCloud tiver um cofre: cartão "Encontramos o seu
+  cofre" (data, quantidade de itens) → **"Escanear o QR code do Mac"** (câmera; explicação antes da permissão: "Para ler
+  a Chave Secreta mostrada em Ajustes › Cofre no Mac. Nada é gravado.") ou "Digitar a Chave Secreta" → senha mestra →
+  oferta do Face ID. Sem cofre no iCloud: o mesmo assistente do Mac (senha → Chave Secreta → Kit de Emergência com
+  "Compartilhar PDF").
+- **Desbloqueio:** tela cheia, ícone 80 pt, Face ID pedido sozinho ao abrir; botão principal "Desbloquear com Face ID"
+  e secundário "Usar a senha mestra" (campo aparece no lugar, com olho). Erro embaixo do campo.
+- **Privacidade ao sair:** ao ir para segundo plano a tela é coberta (ícone sobre o fundo), para o seletor de apps não
+  mostrar segredos; bloqueio ao sair do app conforme Ajustes (imediatamente, 1, 5 ou 15 min).
+- **Cofre (lista):** título grande, `searchable` na barra, menu de filtro (`line.3.horizontal.decrease.circle`) e menu
+  **+**. Linha 60 pt: ícone do tipo 32 pt, título, subtítulo, `lock.fill` para sensível, `star.fill` para favorito.
+  Deslizar para a esquerda: Excluir (pede confirmação) e Favorito; para a direita: Copiar senha. Toque longo: menu com
+  copiar usuário/senha/código 2FA, editar, favorito, excluir.
+- **Detalhe:** `List` agrupada (`insetGrouped`): cabeçalho com ícone 48 pt, título e domínio; seção de campos (tocar
+  copia; botões de olho e copiar com 44 pt à direita); linha 2FA com anel e segundos; notas; histórico recolhido;
+  datas no rodapé. "Editar" na barra. Itens sensíveis pedem Face ID para mostrar/copiar/editar.
+- **Aviso de cópia:** cápsula na base, acima da barra de abas ("Senha copiada — limpa em 60 s"), com háptico de sucesso.
+- **Editor:** sheet com `NavigationStack` + `Form`; "Cancelar" / "Salvar" na barra; senha com olho e "Gerar" (abre o
+  gerador em sheet com "Usar esta senha"); 2FA com "Escanear QR code" (câmera) e colar; "Item sensível".
+- **Vigilância:** três linhas-resumo grandes (ícone, nome, contagem com rótulo completo) → lista de itens com o motivo;
+  "Verificar agora" para vazadas, com a explicação do k-anonimato.
+- **Ajustes:** `Form` agrupado — Segurança (Face ID, bloquear ao sair do app, bloquear por inatividade, limpar área de
+  transferência, ocultar em gravação de tela), iCloud (situação, Sincronizar agora), Cofre (Testar o Kit, Gerar novo
+  Kit, Trocar senha mestra), Sobre.
+- **Preenchimento automático (AutoFill):** a folha do sistema mostra o Freedom Password: Face ID pedido na hora; seção
+  "Para banco.example.com" com as sugestões do domínio (e subdomínios), depois "Todos os logins" com busca; tocar
+  preenche. Item sensível pede Face ID de novo só se o desbloqueio tiver sido há mais de 30 s. "Cancelar" no topo.
