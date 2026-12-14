@@ -15,7 +15,7 @@ fi
 
 echo "Compilando (Release)…"
 xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -configuration Release \
-  -destination 'platform=macOS' -derivedDataPath build -allowProvisioningUpdates -quiet build
+  -destination 'generic/platform=macOS' -derivedDataPath build -allowProvisioningUpdates -quiet build
 
 # Encerra a cópia aberta antes de substituir o app (ela limpa a área de transferência ao sair).
 if pgrep -x "Freedom Password" >/dev/null; then
