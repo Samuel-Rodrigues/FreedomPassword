@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Freedom Password",
+  "version": "0.7.0",
+  "description": "Preenche logins do seu cofre Freedom Password. O cofre fica no app do Mac; nada é guardado no navegador.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgqHWduvxifX5BcssP668k0UU98dCWD1JntuXX98PFYK+rRear6z1Knnb7HjU4ao8fspa7X6ycsWEFJ0JVrL16lUUbz+TATFPTpwpVdmRIYtyg9p8NMn06GkJHdKLleJ/xqKiytqP1tKpTFqr3OZeK1OQoVNYht+kppLj3rR9zJhgz9Hj9ZyiQWDFRBu119uZAgFtjkxHJcpQabF318UVoJTnSBOkrbLYmZ7J403CZloB5SwqK2m6ZDYXoCvG3KkgjRAPqp9ekALwWfo/An41qRnw88TqiQKA6Bu7dI6KqdRq+xQgWSJaSuk1+n1x6aohBucwAVXsI202ni8JUw8DkwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["nativeMessaging", "activeTab", "storage"],
+  "background": { "service_worker": "service-worker.js", "type": "module" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Freedom Password",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
+  },
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle", "all_frames": false }
+  ]
+}

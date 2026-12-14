@@ -24,6 +24,8 @@ private struct SecuritySettingsView: View {
     @AppStorage(SettingsKey.hideFromScreenCapture) private var hideFromScreenCapture = true
     @State private var touchIDError: String?
     @State private var autoFillEnabled: Bool?
+    @Environment(AppModel.self) private var model
+    @AppStorage(SettingsKey.chromeExtensionEnabled) private var chromeExtensionEnabled = false
 
     var body: some View {
         Form {
@@ -61,6 +63,18 @@ private struct SecuritySettingsView: View {
             } footer: {
                 Text("Para preencher senhas no Safari e em apps: Ajustes do Sistema › Geral › Preenchimento Automático e "
                      + "Senhas › ative o Freedom Password. A senha só sai do cofre depois do Touch ID ou da senha mestra.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Permitir a extensão do Chrome", isOn: Binding(
+                    get: { chromeExtensionEnabled },
+                    set: { model.setChromeExtension(enabled: $0) }))
+            } header: {
+                Text("Extensão do Chrome")
+            } footer: {
+                Text("A extensão (Chrome, Brave, Edge, Arc) pede os logins ao app; nada do cofre fica no navegador e a "
+                     + "senha mestra nunca é digitada lá. Só a extensão do Freedom Password consegue falar com o app.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

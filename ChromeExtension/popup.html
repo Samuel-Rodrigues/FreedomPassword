@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Freedom Password</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="top">
+  <span class="logo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.4 7.5 10 4.4-1.6 7.5-5.4 7.5-10v-6z" fill="#fff"/><rect x="9" y="10.5" width="6" height="5" rx="1" fill="#1E3A5F"/><path d="M10 10.5V9a2 2 0 0 1 4 0v1.5" stroke="#1E3A5F" stroke-width="1.4" fill="none"/></svg></span>
+  <span class="name"><strong>Freedom Password</strong><span id="site" class="muted small"></span></span>
+  <button id="lock" class="icon-button" type="button" aria-label="Bloquear o cofre" hidden>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+  </button>
+</header>
+
+<main id="loading" class="center"><span class="muted">Falando com o app do Mac…</span></main>
+
+<main id="unavailable" class="pad" hidden>
+  <h1>Não foi possível falar com o app do Mac</h1>
+  <p class="muted">A extensão usa o cofre do app Freedom Password. Nada do cofre fica guardado no Chrome.</p>
+  <ol>
+    <li>Instale o Freedom Password 0.7 ou mais novo.</li>
+    <li>No app, ligue Ajustes › Segurança › <b>Permitir a extensão do Chrome</b>.</li>
+    <li>Volte aqui e tente de novo.</li>
+  </ol>
+  <div class="grow"></div>
+  <button id="retry" class="button primary" type="button">Tentar de novo</button>
+  <a class="button" href="https://github.com/Samuel-Rodrigues/FreedomPassword/releases/latest" target="_blank" rel="noopener">Baixar o Freedom Password</a>
+</main>
+
+<main id="novault" class="center pad" hidden>
+  <h1>Ainda não há um cofre neste Mac</h1>
+  <p class="muted">Abra o app Freedom Password para criar o cofre ou trazê-lo do iCloud.</p>
+  <button id="open-app-novault" class="button primary" type="button">Abrir o Freedom Password</button>
+</main>
+
+<main id="locked" class="center pad" hidden>
+  <span class="logo big" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.4 7.5 10 4.4-1.6 7.5-5.4 7.5-10v-6z" fill="#fff"/><rect x="9" y="10.5" width="6" height="5" rx="1" fill="#1E3A5F"/><path d="M10 10.5V9a2 2 0 0 1 4 0v1.5" stroke="#1E3A5F" stroke-width="1.4" fill="none"/></svg></span>
+  <h1>O cofre está bloqueado</h1>
+  <p class="muted">Desbloqueie no Mac. A senha mestra nunca é digitada no Chrome.</p>
+  <p id="locked-error" class="error" role="alert" hidden></p>
+  <button id="unlock" class="button primary wide" type="button">Desbloquear com Touch ID</button>
+  <button id="open-app" class="button wide" type="button">Abrir o Freedom Password</button>
+</main>
+
+<main id="list" hidden>
+  <div class="search"><input id="query" type="search" placeholder="Buscar no cofre" aria-label="Buscar no cofre" autocomplete="off"></div>
+  <div id="results" class="results" role="listbox" aria-label="Logins"></div>
+</main>
+
+<main id="item" hidden>
+  <div class="item-head">
+    <button id="back" class="icon-button" type="button" aria-label="Voltar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <strong id="item-title"></strong>
+  </div>
+  <div class="fields">
+    <div class="field"><span class="label">Usuário</span><div class="value"><span id="item-user"></span><button class="icon-button" type="button" data-copy="username" aria-label="Copiar usuário">⧉</button></div></div>
+    <div class="field" id="item-password-row"><span class="label">Senha</span><div class="value"><span class="dots">••••••••••••</span><button class="icon-button" type="button" data-copy="password" aria-label="Copiar senha">⧉</button></div></div>
+    <div class="field" id="item-code-row" hidden><span class="label">Código 2FA</span><div class="value"><button id="show-code" class="link" type="button">Mostrar código</button><span id="code" class="code" hidden></span><span id="code-left" class="muted small"></span><button class="icon-button" type="button" data-copy="code" aria-label="Copiar código">⧉</button></div></div>
+    <div class="field"><span class="label">Sites</span><div id="item-sites" class="value sites"></div></div>
+    <p id="item-error" class="error" role="alert" hidden></p>
+  </div>
+  <footer class="actions">
+    <button id="item-open" class="button" type="button">Abrir no app</button>
+    <button id="item-fill" class="button primary grow2" type="button">Preencher nesta página</button>
+  </footer>
+</main>
+
+<main id="generator" class="pad" hidden>
+  <span class="label">Senha gerada</span>
+  <output id="generated" class="generated" aria-live="polite"></output>
+  <div class="row">
+    <button id="regenerate" class="button" type="button">Gerar outra</button>
+    <button id="copy-generated" class="button primary grow2" type="button">Copiar</button>
+  </div>
+  <p class="muted small">20 caracteres aleatórios, como o gerador do app. Ela não é salva no cofre até você salvar o login.</p>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<nav id="tabs" class="tabs" hidden>
+  <button id="tab-logins" type="button" aria-current="page">Logins</button>
+  <button id="tab-generator" type="button">Gerador</button>
+</nav>
+<script src="popup.js"></script>
+</body>
+</html>

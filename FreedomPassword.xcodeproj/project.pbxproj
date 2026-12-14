@@ -13,6 +13,8 @@
 		0F1D984DB3BD147AA8245D7F /* FreedomPasswordAutoFill.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 53FC353F9C3AF003493558CD /* FreedomPasswordAutoFill.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		9C0E25949CE9A5FFFCC0CA56 /* FreedomCore in Frameworks */ = {isa = PBXBuildFile; productRef = CC49F70B691FCEEFF975A624 /* FreedomCore */; };
 		19EDC3DF5FCD8A8E286A80B5 /* FreedomPasswordAutoFillMac.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B5E2919CB2C3DCA981D8229F /* FreedomPasswordAutoFillMac.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		ABDCF13C1F6E39EDE4CFDDD4 /* FreedomCore in Frameworks */ = {isa = PBXBuildFile; productRef = 323A28B2D56BDFA8F8CC68B3 /* FreedomCore */; };
+		F90C6092E77AB7743886159D /* FreedomPasswordBridge in Embed Helper */ = {isa = PBXBuildFile; fileRef = 7D02F62272A14BBFBA0C52FB /* FreedomPasswordBridge */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -36,6 +38,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 8C8843854501AFD3B8CCCC97;
 			remoteInfo = FreedomPasswordAutoFillMac;
+		};
+		25E9043093F6644BD0FC8DB1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D2440D662CFA1F686A77CE37 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E9453EBEA75C405FEFD324D9;
+			remoteInfo = FreedomPasswordBridge;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -62,6 +71,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A990362B0BDDFC397353B1E5 /* Embed Helper */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				F90C6092E77AB7743886159D /* FreedomPasswordBridge in Embed Helper */,
+			);
+			name = "Embed Helper";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -70,6 +90,7 @@
 		85164098EFA6CB3231C90CC7 /* Freedom Password.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Freedom Password.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		53FC353F9C3AF003493558CD /* FreedomPasswordAutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FreedomPasswordAutoFill.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B5E2919CB2C3DCA981D8229F /* FreedomPasswordAutoFillMac.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FreedomPasswordAutoFillMac.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D02F62272A14BBFBA0C52FB /* FreedomPasswordBridge */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = FreedomPasswordBridge; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -106,6 +127,11 @@
 		8452C7B82DFE9FE4517F9CAA /* AutoFillShared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = AutoFillShared;
+			sourceTree = "<group>";
+		};
+		88BA822AC093724B527A45D5 /* FreedomPasswordBridge */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FreedomPasswordBridge;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -150,12 +176,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D1CADF9C8051C254EA5D342 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ABDCF13C1F6E39EDE4CFDDD4 /* FreedomCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		F2F48F5D7BEB64304C2A0383 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				7D02F62272A14BBFBA0C52FB /* FreedomPasswordBridge */,
 				B5E2919CB2C3DCA981D8229F /* FreedomPasswordAutoFillMac.appex */,
 				53FC353F9C3AF003493558CD /* FreedomPasswordAutoFill.appex */,
 				85164098EFA6CB3231C90CC7 /* Freedom Password.app */,
@@ -174,6 +209,7 @@
 				F5DF333D05901DEF109DBB62 /* FreedomPasswordiOS */,
 				983ED87396FD0E3A2D40F7BC /* FreedomPasswordAutoFill */,
 				8083394D64676EE4A7A7B9E4 /* FreedomPasswordAutoFillMac */,
+				88BA822AC093724B527A45D5 /* FreedomPasswordBridge */,
 				8452C7B82DFE9FE4517F9CAA /* AutoFillShared */,
 				F2F48F5D7BEB64304C2A0383 /* Products */,
 			);
@@ -213,10 +249,12 @@
 				01FC05D53282A5FD048F3C02 /* Frameworks */,
 				533C8DD4092F75DDC645FD52 /* Resources */,
 				E9CB6022CC4685BD10B58103 /* Embed Foundation Extensions */,
+				A990362B0BDDFC397353B1E5 /* Embed Helper */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DFB5BBBA9AEC0FFC3B2E1813 /* PBXTargetDependency */,
 				D4476D9ADBB15DBF3A1089C9 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
@@ -307,6 +345,28 @@
 			productReference = B5E2919CB2C3DCA981D8229F /* FreedomPasswordAutoFillMac.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		E9453EBEA75C405FEFD324D9 /* FreedomPasswordBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7DCBB9FEACAAB7B056B89933 /* Build configuration list for PBXNativeTarget "FreedomPasswordBridge" */;
+			buildPhases = (
+				8FE1B95B66AD1C39707F5504 /* Sources */,
+				4D1CADF9C8051C254EA5D342 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				88BA822AC093724B527A45D5 /* FreedomPasswordBridge */,
+			);
+			name = FreedomPasswordBridge;
+			packageProductDependencies = (
+				323A28B2D56BDFA8F8CC68B3 /* FreedomCore */,
+			);
+			productName = FreedomPasswordBridge;
+			productReference = 7D02F62272A14BBFBA0C52FB /* FreedomPasswordBridge */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -317,6 +377,9 @@
 				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
+					E9453EBEA75C405FEFD324D9 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 					8C8843854501AFD3B8CCCC97 = {
 						CreatedOnToolsVersion = 27.2;
 					};
@@ -357,6 +420,7 @@
 				FB1CDD16F8B5085F9C97E3F0 /* FreedomPasswordiOS */,
 				5C2A009A296D8EA04D373359 /* FreedomPasswordAutoFill */,
 				8C8843854501AFD3B8CCCC97 /* FreedomPasswordAutoFillMac */,
+				E9453EBEA75C405FEFD324D9 /* FreedomPasswordBridge */,
 			);
 		};
 /* End PBXProject section */
@@ -435,6 +499,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		8FE1B95B66AD1C39707F5504 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -453,6 +524,11 @@
 			target = 8C8843854501AFD3B8CCCC97 /* FreedomPasswordAutoFillMac */;
 			targetProxy = 372EC4678A8973E98B53AC7C /* PBXContainerItemProxy */;
 		};
+		DFB5BBBA9AEC0FFC3B2E1813 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E9453EBEA75C405FEFD324D9 /* FreedomPasswordBridge */;
+			targetProxy = 25E9043093F6644BD0FC8DB1 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -466,7 +542,7 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPasswordTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -544,7 +620,7 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPasswordTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -643,7 +719,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword;
 				PRODUCT_MODULE_NAME = FreedomPassword;
 				PRODUCT_NAME = "Freedom Password";
@@ -680,7 +756,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword;
 				PRODUCT_MODULE_NAME = FreedomPassword;
 				PRODUCT_NAME = "Freedom Password";
@@ -717,7 +793,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword;
 				PRODUCT_MODULE_NAME = FreedomPasswordiOS;
 				PRODUCT_NAME = "Freedom Password";
@@ -760,7 +836,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword;
 				PRODUCT_MODULE_NAME = FreedomPasswordiOS;
 				PRODUCT_NAME = "Freedom Password";
@@ -798,7 +874,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword.AutoFill;
 				PRODUCT_MODULE_NAME = FreedomPasswordAutoFill;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -835,7 +911,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword.AutoFill;
 				PRODUCT_MODULE_NAME = FreedomPasswordAutoFill;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -874,7 +950,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword.AutoFillMac;
 				PRODUCT_MODULE_NAME = FreedomPasswordAutoFillMac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -911,7 +987,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword.AutoFillMac;
 				PRODUCT_MODULE_NAME = FreedomPasswordAutoFillMac;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -921,6 +997,51 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A5E230D25D4F9D5CAC514CB3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UD9LSJAYDC;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.7.0;
+				OTHER_CODE_SIGN_FLAGS = "--identifier com.samuelrodrigues.FreedomPassword.Bridge";
+				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword.Bridge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B0E88B9D4B36AA386F9FF6F9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UD9LSJAYDC;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.7.0;
+				OTHER_CODE_SIGN_FLAGS = "--identifier com.samuelrodrigues.FreedomPassword.Bridge";
+				PRODUCT_BUNDLE_IDENTIFIER = com.samuelrodrigues.FreedomPassword.Bridge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
@@ -982,6 +1103,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		7DCBB9FEACAAB7B056B89933 /* Build configuration list for PBXNativeTarget "FreedomPasswordBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5E230D25D4F9D5CAC514CB3 /* Debug */,
+				B0E88B9D4B36AA386F9FF6F9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -1007,6 +1137,11 @@
 			productName = FreedomCore;
 		};
 		CC49F70B691FCEEFF975A624 /* FreedomCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FB5877E737C1C2E361BDC50A /* XCLocalSwiftPackageReference "FreedomCore" */;
+			productName = FreedomCore;
+		};
+		323A28B2D56BDFA8F8CC68B3 /* FreedomCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FB5877E737C1C2E361BDC50A /* XCLocalSwiftPackageReference "FreedomCore" */;
 			productName = FreedomCore;

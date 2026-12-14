@@ -191,6 +191,25 @@ scripts/instalar.sh --abrir
   (mesmo `vaultID`, mesmo depois de trocar a senha) ou com senha + Chave Secreta de outro cofre; `BackupRestorePlan`
   devolve só os itens que não estão mais no cofre. Janela `BackupView` (Arquivo › Backup do cofre…).
 
+## Extensão do Chrome (etapa 6, 0.7)
+- `ChromeExtension/` (Manifest V3, JS puro, sem dependências): `service-worker.js` (único que fala com o app, via
+  `chrome.runtime.connectNative`; a URL de todo pedido é a da aba, vinda do Chrome), `popup.*`, `content.js` (escudo
+  no campo, lista, preencher, oferta de salvar; tudo num Shadow DOM fechado). ID fixo `fpmfjhhfcnklbpbeepfddgjbgjboknid`
+  pela chave pública em `manifest.json`; a chave privada fica em `Config/chrome-extension-key.pem` (fora do git).
+- `FreedomPasswordBridge` (alvo tool, embutido em `Contents/MacOS/`, identificador de assinatura
+  `com.samuelrodrigues.FreedomPassword.Bridge`): host de native messaging; aceita só a origem da nossa extensão e repassa
+  cada mensagem ao app por um socket Unix em `confstr(_CS_DARWIN_USER_TEMP_DIR)/FreedomPassword-chrome.sock` (0600).
+  Se o app não está aberto, abre com `open -g -b`.
+- App: `FreedomPassword/Bridge/BrowserBridgeServer` (socket; recusa quem não tem a assinatura do helper pelo nosso time,
+  via audit token + `SecCodeCheckValidity`), `BrowserRequestHandler` (decide tudo: `DomainMatcher`, Touch ID nos
+  sensíveis, preencher só no site do login, salvar/atualizar), `BrowserHostRegistration` (JSON do host para Chrome,
+  Chromium, Brave, Edge, Arc). Ajuste "Permitir a extensão do Chrome" (`chromeExtensionEnabled`, desligado por padrão).
+- Protocolo em `FreedomCore/BrowserBridge` (`Request`/`Response`, `NativeMessageFrame`).
+- Testar sem o Chrome: rode o Debug com `-debugDemoVault YES -chromeExtensionEnabled YES` (argumento, não grava) e
+  mande quadros ao helper com a origem da extensão. Depois apague os JSON de `NativeMessagingHosts` que apontam para
+  `build/`. Prévia do popup: servir `popup.html` com um `chrome` falso.
+- No Chrome: chrome://extensions › Modo do desenvolvedor › Carregar sem compactação › pasta `ChromeExtension`.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

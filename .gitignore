@@ -12,3 +12,6 @@ dist/
 *.provisionprofile
 *.mobileprovision
 *.fpvault
+
+# Private key that fixes the Chrome extension ID (keep a copy safe; never commit)
+Config/chrome-extension-key.pem

@@ -1,4 +1,5 @@
 import AppKit
+import FreedomCore
 import os
 import Observation
 
@@ -14,6 +15,7 @@ final class AppModel {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private var identitySync: CredentialIdentitySync?
+    @ObservationIgnored private var browserBridge: BrowserBridgeServer?
     @ObservationIgnored private var lastActivationSync = Date.distantPast
 
     init(clipboard: ClipboardManager = ClipboardManager()) {
@@ -77,10 +79,53 @@ final class AppModel {
         identitySync.start()
         self.identitySync = identitySync
         if SyncConfig.isAllowed { NSApp.registerForRemoteNotifications() }
+        if UserDefaults.standard.bool(forKey: SettingsKey.chromeExtensionEnabled) { applyChromeExtension(enabled: true) }
         await session.load()
         #if DEBUG
         if DemoVault.isOn { try? await DemoVault.fill(session) }
         #endif
+    }
+
+    // MARK: - Chrome extension
+
+    /// Turns the Chrome extension's access on (registers the helper with the browsers, opens the socket) or off.
+    func setChromeExtension(enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: SettingsKey.chromeExtensionEnabled)
+        applyChromeExtension(enabled: enabled)
+    }
+
+    private func applyChromeExtension(enabled: Bool) {
+        if enabled {
+            BrowserHostRegistration.register()
+            if browserBridge == nil { browserBridge = makeBrowserBridge() }
+            browserBridge?.start()
+        } else {
+            browserBridge?.stop()
+            browserBridge = nil
+            BrowserHostRegistration.unregister()
+        }
+    }
+
+    private func makeBrowserBridge() -> BrowserBridgeServer {
+        let handler = BrowserRequestHandler(
+            session: session, gate: confirmationGate,
+            copy: { [weak self] value, message, isSecret in
+                let seconds = UserDefaults.standard.integer(forKey: SettingsKey.clipboardClearSeconds)
+                self?.clipboard.copy(value, message: message, isSecret: isSecret, clearAfter: seconds)
+            },
+            showApp: {
+                NSApp.activate()
+                NSApp.windows.first { $0.identifier?.rawValue == "main" || $0.title == "Freedom Password" }?
+                    .makeKeyAndOrderFront(nil)
+            })
+        return BrowserBridgeServer { line in
+            let decoder = JSONDecoder()
+            guard let request = try? decoder.decode(BrowserBridge.Request.self, from: line) else {
+                return (try? JSONEncoder().encode(BrowserBridge.Response.failure(0, "Pedido inválido."))) ?? Data()
+            }
+            let response = await handler.handle(request)
+            return (try? JSONEncoder().encode(response)) ?? Data()
+        }
     }
 
     /// A vault that another device put in iCloud, for the setup wizard (nil: none, sync off or no account).

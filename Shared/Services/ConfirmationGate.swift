@@ -30,6 +30,15 @@ final class ConfirmationGate {
         }
     }
 
+    /// The same check, awaited: true when the action may go ahead.
+    func confirm(for item: VaultItem, reason: String, now: Date = .now) async -> Bool {
+        guard item.requiresConfirmation, !isConfirmed(item.id, now: now) else { return true }
+        guard await authenticate(reason) else { return false }
+        confirmedItem = item.id
+        confirmedAt = .now
+        return true
+    }
+
     func isConfirmed(_ id: UUID, now: Date = .now) -> Bool {
         confirmedItem == id && now.timeIntervalSince(confirmedAt) < Self.gracePeriod
     }

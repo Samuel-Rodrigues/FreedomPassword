@@ -14,6 +14,8 @@ nonisolated enum SettingsKey {
     static let hideFromScreenCapture = "hideFromScreenCapture"
     /// iPhone: lock this long after leaving the app (0 = immediately).
     static let lockOnLeaveSeconds = "lockOnLeaveSeconds"
+    /// Mac: the Chrome extension may talk to the app (helper registered with the browsers, socket open). Off by default.
+    static let chromeExtensionEnabled = "chromeExtensionEnabled"
 
     static var defaults: [String: Any] {
         [
