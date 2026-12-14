@@ -1,0 +1,72 @@
+[🇺🇸 Read in English](README.md)
+
+# Freedom Password
+
+**Um gerenciador de senhas para o Mac que deixa os seus dados com você.** O cofre é criptografado no seu Mac e sincronizado pelo **seu próprio** banco privado do iCloud. Não há conta para criar nem servidor nosso no meio.
+
+<p align="center"><img src="docs/imagens/freedom-password.png" width="720" alt="Freedom Password: barra lateral com cofre, tipos e Vigilância; lista de itens; detalhe de um login com código 2FA"></p>
+
+App nativo em Swift e SwiftUI, só com a criptografia da Apple (CryptoKit, CommonCrypto, Security) e sem dependências de terceiros.
+
+> Versão inicial (0.4): o app do Mac já serve para o dia a dia. O app do iPhone, o preenchimento automático (AutoFill) e a extensão do Chrome estão no plano.
+
+## Baixar
+
+1. Baixe o **FreedomPassword.zip** da [versão mais recente](../../releases/latest).
+2. Descompacte e arraste o **Freedom Password** para a pasta **Aplicativos**.
+3. Abra. O app é assinado e notarizado pela Apple, então abre sem aviso de segurança.
+
+Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do iCloud conectada no seu Mac.
+
+## Destaques
+
+- **Dois segredos:** a senha mestra e uma **Chave Secreta** de 128 bits gerada no seu Mac. Os dois são necessários para abrir o cofre e nenhum sai dos seus aparelhos. Um **Kit de Emergência** em PDF guarda a Chave Secreta.
+- Logins, notas seguras e cartões, com busca, favoritos e histórico de senhas.
+- Desbloqueio com **Touch ID**, protegido pelo Secure Enclave.
+- **Gerador de senhas**: aleatórias ou frases-senha em português.
+- **Códigos 2FA (TOTP)**: cole a chave ou leia o QR code de uma imagem; o código se renova com contagem regressiva.
+- **Vigilância**: senhas fracas, repetidas e vazadas. A consulta de vazamentos só acontece quando você pede e usa o k-anonimato do Have I Been Pwned (só os 5 primeiros caracteres do SHA-1 de cada senha saem do Mac).
+- **Sincronização pelo iCloud** no seu banco privado, item por item; num conflito, as duas senhas ficam guardadas.
+- Senhas copiadas ficam ocultas para apps de histórico da área de transferência e são apagadas depois de 60 segundos.
+- Bloqueio automático por inatividade, ao bloquear a tela e quando o Mac dorme. Backups locais rotativos.
+
+## Como os seus dados são protegidos
+
+- A senha mestra passa por **PBKDF2-HMAC-SHA256 (650.000 iterações)** e é combinada com a Chave Secreta via **HKDF-SHA256** na chave de desbloqueio. É o mesmo desenho público da derivação com dois segredos do 1Password; nenhum código foi copiado.
+- Uma chave do cofre **AES-256** aleatória, embrulhada pela chave de desbloqueio, criptografa cada item com **AES-GCM**. Títulos, usuários e sites também são criptografados; em claro ficam só IDs, versões e datas.
+- O iCloud só recebe itens já criptografados e o cabeçalho do cofre (salt, iterações e a chave embrulhada). A Chave Secreta fica nas Chaves do seu Mac e no Kit de Emergência, **nunca no iCloud**.
+- **Não existe recuperação.** Sem a senha mestra *e* a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
+- É um projeto pessoal e **não passou por auditoria** de terceiros. Leia o código e avalie antes de confiar tudo a ele.
+
+## Como usar
+
+| Para… | Faça assim |
+| --- | --- |
+| Criar o cofre | Abra o app e siga os três passos (senha, Chave Secreta, Kit de Emergência) |
+| Novo item | ⌘N ou o **+** da barra de ferramentas |
+| Copiar senha / usuário / código 2FA | ⇧⌘C / ⌘B / ⌥⌘C |
+| Gerar uma senha | **Gerar** no editor, ou **Cofre › Gerador de senhas…** (⇧⌘G) |
+| Bloquear | ⌘L |
+| Usar em outro Mac | Instale lá com a mesma conta do iCloud: o app encontra o cofre e pede a Chave Secreta e a senha mestra |
+| Ver a Chave Secreta em QR code | **Ajustes › Cofre › iCloud › Mostrar Chave Secreta para outro aparelho…** |
+
+## Privacidade
+
+O Freedom Password não coleta nada: sem análise de uso, sem anúncios, sem servidores próprios. As únicas conexões são com o seu iCloud (com a sincronização ligada) e, se você pedir, a consulta de vazamentos descrita acima.
+
+## Compilar o código
+
+Precisa do **Xcode 26 ou mais novo**.
+
+A sincronização usa o container `iCloud.com.samuelrodrigues.FreedomPassword`, que pertence ao time de desenvolvedor do autor. Para compilar a sua cópia, escolha o seu time no Xcode e troque o bundle ID e o container (em `Config/FreedomPassword.entitlements` e `CloudRecords.containerIdentifier`) pelos seus. Builds de Debug rodam sem sincronização e sem tocar num cofre real com `-debugVaultDirectory <pasta>`.
+
+```bash
+cd FreedomCore && swift test
+xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -destination 'platform=macOS,arch=arm64' -allowProvisioningUpdates test
+```
+
+O plano, o design system e o modelo de segurança estão em [`docs/`](docs).
+
+## Licença
+
+[MIT](LICENSE)

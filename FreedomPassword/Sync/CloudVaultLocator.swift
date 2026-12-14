@@ -69,6 +69,7 @@ nonisolated enum SyncConfig {
 
     static var isAllowed: Bool {
         #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugDemoVault") { return false }
         if UserDefaults.standard.string(forKey: "debugVaultDirectory") != nil { return testPrefix != nil }
         #endif
         return true

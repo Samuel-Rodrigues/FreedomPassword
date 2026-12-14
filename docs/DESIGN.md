@@ -4,7 +4,7 @@ Gerado com a skill **UI UX Pro Max** (busca `--design-system` "password manager 
 densidade 7, variância 2, movimento 2, mais buscas de `color`, `product`, `ux` e `--stack swiftui`) e adaptado às
 Human Interface Guidelines do macOS. O iPhone vai adaptar este documento na etapa 5.
 
-Prévia visual (canvas, privado): https://claude.ai/artifact/3u3uKwhP9FbWpZNsXCkz5U
+A prévia visual da etapa 2 foi feita num canvas privado; as telas finais estão no próprio app.
 
 ## 1. Direção
 

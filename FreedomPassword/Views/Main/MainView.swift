@@ -89,6 +89,15 @@ struct MainView: View {
             Text(errorMessage ?? "")
         }
         .focusedSceneValue(\.itemActions, actions)
+        .task {
+            #if DEBUG
+            // Screenshots: `-debugSelectItem <title>` selects that item (after the demo vault fills in).
+            if let title = UserDefaults.standard.string(forKey: "debugSelectItem") {
+                try? await Task.sleep(for: .seconds(1))
+                selectedID = session.items.first { $0.title == title }?.id
+            }
+            #endif
+        }
         .onChange(of: sidebar) { _, _ in
             if let selectedID, !results.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
         }

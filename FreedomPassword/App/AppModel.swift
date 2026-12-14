@@ -15,7 +15,10 @@ final class AppModel {
 
     init(clipboard: ClipboardManager = ClipboardManager()) {
         let location = Self.vaultLocation()
-        let session = VaultSession(storage: VaultStorage(location: location))
+        var session = VaultSession(storage: VaultStorage(location: location))
+        #if DEBUG
+        if DemoVault.isOn { session = DemoVault.makeSession() }
+        #endif
         self.session = session
         self.clipboard = clipboard
         cloudSync = CloudSync(session: session, directory: location.directory, testPrefix: SyncConfig.testPrefix)
@@ -63,6 +66,9 @@ final class AppModel {
         session.onPhaseChange = { [weak self] _ in self?.updateSync() }
         if SyncConfig.isAllowed { NSApp.registerForRemoteNotifications() }
         await session.load()
+        #if DEBUG
+        if DemoVault.isOn { try? await DemoVault.fill(session) }
+        #endif
     }
 
     /// A vault that another device put in iCloud, for the setup wizard (nil: none, sync off or no account).

@@ -98,6 +98,16 @@ scripts/instalar.sh --abrir
   precisa de `-allowProvisioningUpdates`. O app instalado e o Debug têm o mesmo bundle ID: o controle de apps (computer
   use) não distingue as duas cópias — para ver a cópia de teste, capture a janela pelo PID (`screencapture -l`).
 
+## Distribuição e GitHub (14/12/2026)
+- Repositório público `Samuel-Rodrigues/FreedomPassword` (MIT). `scripts/distribuir.sh [--instalar]` arquiva, exporta
+  com `Config/ExportOptions-Notarize.plist` (Developer ID, notarização pela conta do Xcode), espera a Apple, confere o
+  `spctl` e gera `dist/FreedomPassword.zip`. `scripts/publicar.sh` (com o `gh` logado, árvore limpa e
+  `docs/novidades/<versão>.md`) envia `main`, cria a tag `v<versão>` e a release. **Só publique com o OK do usuário.**
+  Versão nova: suba `MARKETING_VERSION` (0.4.0 = etapa 4).
+- Imagem do README (`docs/imagens/freedom-password.png`): só Debug, `-debugDemoVault YES -debugSelectItem "Banco
+  Exemplo"` abre um cofre descartável com itens de exemplo (pasta temporária, Chave Secreta só na memória, sem iCloud);
+  capture a janela pelo PID com `screencapture -l`. Nunca use o cofre real nem a tela do usuário.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.
