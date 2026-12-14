@@ -122,6 +122,8 @@ final class AppModel {
         if let path = UserDefaults.standard.string(forKey: "debugVaultDirectory"), !path.isEmpty {
             return VaultLocation(directory: URL(filePath: path, directoryHint: .isDirectory))
         }
+        // The demo uses a temporary vault: never copy the real one.
+        if DemoVault.isOn { return .legacyMac }
         #endif
         let standard = VaultLocation.standard
         do {
