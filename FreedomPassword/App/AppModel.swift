@@ -7,13 +7,32 @@ import Observation
 final class AppModel {
     let session: VaultSession
     let clipboard: ClipboardManager
+    let cloudSync: CloudSync
     @ObservationIgnored private var autoLock: AutoLockMonitor?
-    @ObservationIgnored private var terminateObserver: NSObjectProtocol?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var lastActivationSync = Date.distantPast
 
-    init(session: VaultSession? = nil, clipboard: ClipboardManager = ClipboardManager()) {
-        self.session = session ?? VaultSession(storage: VaultStorage(location: Self.vaultLocation()))
+    init(clipboard: ClipboardManager = ClipboardManager()) {
+        let location = Self.vaultLocation()
+        let session = VaultSession(storage: VaultStorage(location: location))
+        self.session = session
         self.clipboard = clipboard
+        cloudSync = CloudSync(session: session, directory: location.directory, testPrefix: SyncConfig.testPrefix)
+    }
+
+    /// iCloud sync is on in Settings (and allowed in this build/run).
+    var syncEnabled: Bool {
+        SyncConfig.isAllowed && UserDefaults.standard.bool(forKey: SettingsKey.syncEnabled)
+    }
+
+    /// Turns sync on or off right away (Settings switch).
+    func updateSync() {
+        if syncEnabled && session.isUnlocked {
+            cloudSync.start()
+        } else {
+            cloudSync.stop()
+        }
     }
 
     /// Runs once, even if the window closes and reopens (its `.task` runs again).
@@ -28,12 +47,57 @@ final class AppModel {
         }
         monitor.start()
         autoLock = monitor
-        terminateObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { [weak self] _ in
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.clipboard.clearIfOwned() }
-        }
+        })
+        observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncOnActivation() }
+        })
+        observers.append(center.addObserver(forName: AppDelegate.remoteNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { await self.cloudSync.syncNow() }
+            }
+        })
+        session.onPhaseChange = { [weak self] _ in self?.updateSync() }
+        if SyncConfig.isAllowed { NSApp.registerForRemoteNotifications() }
         await session.load()
+    }
+
+    /// A vault that another device put in iCloud, for the setup wizard (nil: none, sync off or no account).
+    func findCloudVault() async -> CloudVaultLocator.Found? {
+        guard syncEnabled else { return nil }
+        do {
+            return try await CloudVaultLocator.find(testPrefix: SyncConfig.testPrefix)
+        } catch {
+            Log.sync.error("Looking for a vault in iCloud failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Uses the vault found in iCloud on this Mac. The record change tags are saved first, so the first sync
+    /// recognizes what is already on the server.
+    func adoptCloudVault(_ found: CloudVaultLocator.Found, password: String, secretKeyText: String) async throws {
+        let directory = session.storage.location.directory
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let stateURL = SyncStateFile.url(in: directory)
+        SyncStateFile(zoneName: found.zoneName, engineState: nil, systemFields: found.systemFields,
+                      headerChangedAt: found.headerChangedAt).save(to: stateURL)
+        do {
+            try await session.adoptCloudVault(found.file, password: password, secretKeyText: secretKeyText)
+        } catch {
+            try? FileManager.default.removeItem(at: stateURL)
+            throw error
+        }
+    }
+
+    /// Fetches when the app comes to the front, at most every 15 s.
+    private func syncOnActivation() {
+        guard cloudSync.isRunning, Date.now.timeIntervalSince(lastActivationSync) > 15 else { return }
+        lastActivationSync = .now
+        Task { await cloudSync.syncNow() }
     }
 
     /// Debug builds accept `-debugVaultDirectory <path>` to try the app without touching the real vault.

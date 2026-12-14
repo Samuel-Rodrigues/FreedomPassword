@@ -85,3 +85,18 @@ struct SecretKeyTests {
         #expect(Set(keys).count == 100)
     }
 }
+
+@Suite("Secret Key transfer")
+struct SecretKeyTransferTests {
+    @Test func payloadRoundTrip() throws {
+        let transfer = SecretKeyTransfer(vaultID: UUID(), secretKey: try .generate())
+        #expect(transfer.payload.hasPrefix("freedompassword://secret-key?v=1&vault="))
+        #expect(try SecretKeyTransfer(payload: transfer.payload) == transfer)
+    }
+
+    @Test(arguments: ["", "https://example.com", "freedompassword://secret-key?v=2&vault=X&key=Y",
+                      "freedompassword://secret-key?v=1&vault=00000000-0000-0000-0000-000000000000&key=F1-0"])
+    func invalidPayloadsAreRejected(payload: String) {
+        #expect(throws: FreedomCoreError.invalidSecretKey) { try SecretKeyTransfer(payload: payload) }
+    }
+}

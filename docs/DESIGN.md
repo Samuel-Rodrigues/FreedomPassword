@@ -235,3 +235,30 @@ com ação*, *erro persistente junto ao campo*, *confirmação breve*, *List par
 - Ao salvar um login com senha diferente, a anterior vai para o histórico do item (até 20).
 - No detalhe, abaixo dos campos: `DisclosureGroup` "Histórico de senhas (n)", fechado por padrão; cada linha mostra a
   senha oculta, a data em que foi trocada e os botões Mostrar/Copiar.
+
+## 10. Etapa 4 — iCloud
+
+Buscas na skill (`--domain ux`: "sync status indicator offline", "sensitive data reveal timeout", "onboarding choice
+existing account", "qr code pairing device"). Sem regra específica para sincronização ou QR; aplicadas as gerais:
+*mostrar carregando → sucesso/erro*, *uma mensagem de status com contexto* (não só ícone), *sempre um caminho de volta
+no assistente*, *erros que dizem o que fazer*.
+
+### 10.1 Status da sincronização
+- Rodapé da sidebar, acima de "Bloquear": ícone + texto curto em `.caption`/`.secondary`:
+  `checkmark.icloud` "Sincronizado às 10:24" · `arrow.triangle.2.circlepath.icloud` "Sincronizando…" ·
+  `icloud.slash` "iCloud desligado" / "Sem conta do iCloud" · `exclamationmark.icloud` (em `fpWarning`) "Erro ao
+  sincronizar" com a explicação no `.help` e nos Ajustes. Clique = "Sincronizar agora" (também em *Cofre ›
+  Sincronizar agora*).
+
+### 10.2 Ajustes › Cofre › iCloud
+- Chave "Sincronizar com o iCloud" + status + explicação: "Só sobem os itens já criptografados. A Chave Secreta e a
+  senha mestra nunca vão para o iCloud."
+- "Mostrar Chave Secreta para outro aparelho…": pede a senha mestra, depois mostra o QR code (240 pt, fundo branco,
+  margem) e a chave em SF Mono embaixo; aviso "Mostre só para o seu aparelho. Fecha sozinho em 2 minutos." com
+  contagem; botão "Fechar".
+
+### 10.3 Assistente num Mac novo
+- Antes do passo 1, se o iCloud tiver um cofre: tela "Encontramos um cofre no iCloud" (ícone `icloud`), com data de
+  criação e quantidade de itens; botões **"Usar este cofre"** (principal) e "Criar um cofre novo".
+- "Usar este cofre": campos Chave Secreta (do Kit, SF Mono) e senha mestra, erro junto ao campo, botões "Voltar" e
+  "Abrir o cofre" (com `ProgressView` enquanto baixa e deriva a chave).

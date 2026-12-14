@@ -14,6 +14,22 @@ public struct VaultHeader: Codable, Sendable, Equatable {
     /// The random vault key, sealed with the unlock key (AES-256-GCM).
     public var wrappedVaultKey: Data
 
+    /// JSON form, for storing the header outside the vault file (the iCloud record).
+    public func encoded() throws -> Data {
+        try JSONCoding.encoder().encode(self)
+    }
+
+    public static func decode(from data: Data) throws -> VaultHeader {
+        let header: VaultHeader
+        do {
+            header = try JSONCoding.decoder().decode(VaultHeader.self, from: data)
+        } catch {
+            throw FreedomCoreError.unsupportedFormat
+        }
+        try header.validate()
+        return header
+    }
+
     public func validate() throws {
         guard formatVersion == Self.currentFormatVersion else {
             throw FreedomCoreError.unsupportedFormatVersion(formatVersion)

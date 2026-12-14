@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import FreedomCore
 import Observation
 
@@ -31,7 +32,9 @@ final class VaultSession {
         }
     }
 
-    private(set) var phase: Phase = .loading
+    private(set) var phase: Phase = .loading {
+        didSet { if phase != oldValue { onPhaseChange?(phase) } }
+    }
     /// Decrypted items; empty unless unlocked.
     private(set) var items: [VaultItem] = [] {
         didSet { watchtower = Watchtower.analyze(items) }
@@ -53,6 +56,16 @@ final class VaultSession {
     @ObservationIgnored let breachFetcher: any BreachRangeFetching
     @ObservationIgnored private let iterations: Int
     @ObservationIgnored private let defaults: UserDefaults
+
+    /// What changed locally, for iCloud sync.
+    enum LocalChange: Equatable {
+        case item(UUID)
+        case deletion(UUID)
+        case header
+    }
+
+    @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
+    @ObservationIgnored var onLocalChange: ((LocalChange) -> Void)?
 
     @ObservationIgnored private var file: VaultFile?
     @ObservationIgnored private var vault: UnlockedVault?
@@ -242,6 +255,7 @@ final class VaultSession {
             newFile.items.append(record)
         }
         try write(newFile)
+        onLocalChange?(.item(item.id))
         if let position = items.firstIndex(where: { $0.id == item.id }) {
             if case .login(let old) = items[position].content, case .login(let new) = item.content,
                old.password != new.password {
@@ -257,6 +271,7 @@ final class VaultSession {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
+        onLocalChange?(.deletion(id))
         items.removeAll { $0.id == id }
         breaches?[id] = nil
     }
@@ -320,11 +335,25 @@ final class VaultSession {
         var newFile = file
         newFile.header = rewrapped.header
         try write(newFile)
+        onLocalChange?(.header)
         self.vault = rewrapped
         unlockKey = newKey
         if touchIDEnabled {
             try? biometrics.enable(unlockKey: newKey, vaultID: header.vaultID)
         }
+    }
+
+    /// Checks the master password again (before showing the Secret Key to another device).
+    func verifyMasterPassword(_ password: String) async throws {
+        guard let header = file?.header, phase == .unlocked else { throw SessionError.notUnlocked }
+        let secretKeys = secretKeys
+        guard let secretKey = try await Task.detached(operation: { try secretKeys.load(vaultID: header.vaultID) }).value
+        else { throw SessionError.secretKeyMissing }
+        let key = try await Task.detached(priority: .userInitiated) {
+            try KeyDerivation.unlockKey(
+                password: password, secretKey: secretKey, parameters: header.kdf, vaultID: header.vaultID)
+        }.value
+        guard (try? UnlockedVault.unlock(header: header, unlockKey: key)) != nil else { throw SessionError.wrongPassword }
     }
 
     /// The Secret Key, for a new Emergency Kit. Only while unlocked.
@@ -334,6 +363,112 @@ final class VaultSession {
         guard let key = try await Task.detached(operation: { try secretKeys.load(vaultID: vaultID) }).value
         else { throw SessionError.secretKeyMissing }
         return key
+    }
+
+    // MARK: - iCloud sync
+
+    var currentHeader: VaultHeader? { file?.header }
+    var encryptedItemIDs: [UUID] { file?.items.map(\.id) ?? [] }
+
+    func encryptedItem(id: UUID) -> EncryptedItem? {
+        file?.items.first { $0.id == id }
+    }
+
+    /// Applies an item that came from iCloud. With a pending local edit of the same item the two are merged
+    /// (`SyncMerge`). Returns true when the result must be sent back.
+    @discardableResult
+    func applyRemote(_ record: EncryptedItem, localPending: Bool) throws -> Bool {
+        guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        let index = newFile.items.firstIndex { $0.id == record.id }
+        if let index, newFile.items[index] == record { return false }
+        let remote = try? vault.open(record)
+
+        if let index, localPending, let remote, let local = items.first(where: { $0.id == record.id }) {
+            let outcome = SyncMerge.resolve(local: local, remote: remote)
+            if outcome.needsUpload {
+                let version = max(newFile.items[index].version, record.version) + 1
+                newFile.items[index] = try vault.seal(outcome.item, version: version)
+            } else {
+                newFile.items[index] = record
+            }
+            try write(newFile)
+            replaceDecrypted(outcome.item)
+            return outcome.needsUpload
+        }
+
+        if let index {
+            newFile.items[index] = record
+        } else {
+            newFile.items.append(record)
+        }
+        try write(newFile)
+        if let remote {
+            replaceDecrypted(remote)
+        } else {
+            Log.sync.error("An item from iCloud does not open with this vault key")
+            unreadableItemCount += 1
+        }
+        return false
+    }
+
+    func applyRemoteDeletion(id: UUID) throws {
+        guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        guard newFile.items.contains(where: { $0.id == id }) else { return }
+        newFile.items.removeAll { $0.id == id }
+        try write(newFile)
+        items.removeAll { $0.id == id }
+        breaches?[id] = nil
+    }
+
+    /// A newer header from another device (the master password changed there). The vault key is the same, so the
+    /// open vault keeps working; the next unlock needs the new password.
+    func applyRemoteHeader(_ header: VaultHeader) throws {
+        guard var newFile = file, header.vaultID == newFile.header.vaultID, header != newFile.header else { return }
+        try header.validate()
+        newFile.header = header
+        try write(newFile)
+        // The unlock key behind Touch ID belonged to the old password: it no longer opens the vault.
+        unlockKey = nil
+        if touchIDEnabled {
+            biometrics.disable()
+            touchIDEnabled = false
+        }
+    }
+
+    private func replaceDecrypted(_ item: VaultItem) {
+        if let position = items.firstIndex(where: { $0.id == item.id }) {
+            if case .login(let old) = items[position].content, case .login(let new) = item.content,
+               old.password != new.password {
+                breaches?[item.id] = nil
+            }
+            items[position] = item
+        } else {
+            items.append(item)
+        }
+    }
+
+    /// Opens a vault downloaded from iCloud on this Mac: checks the Secret Key and password, then stores the key in
+    /// the Keychain and writes the file. Ends unlocked.
+    func adoptCloudVault(_ downloaded: VaultFile, password: String, secretKeyText: String) async throws {
+        let header = downloaded.header
+        let secretKey = try SecretKey(string: secretKeyText)
+        let key = try await Task.detached(priority: .userInitiated) {
+            try KeyDerivation.unlockKey(
+                password: password, secretKey: secretKey, parameters: header.kdf, vaultID: header.vaultID)
+        }.value
+        let opened: UnlockedVault
+        do {
+            opened = try UnlockedVault.unlock(header: header, unlockKey: key)
+        } catch FreedomCoreError.wrongPasswordOrSecretKey {
+            throw SessionError.wrongPasswordOrSecretKey
+        }
+        let secretKeys = secretKeys
+        try await Task.detached { try secretKeys.save(secretKey, vaultID: header.vaultID) }.value
+        try storage.save(downloaded, keepingBackups: backupsToKeep)
+        file = downloaded
+        secretKeyMissing = false
+        touchIDEnabled = biometrics.isEnabled(vaultID: header.vaultID)
+        open(opened, unlockKey: key)
     }
 
     // MARK: - Disk

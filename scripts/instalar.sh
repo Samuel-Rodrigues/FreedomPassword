@@ -1,8 +1,10 @@
 #!/bin/zsh
-# Compila o Freedom Password (Release, assinado com o certificado Apple Development) e instala em /Applications.
+# Gera o Freedom Password assinado com Developer ID (iCloud de produção) e instala em /Applications.
 # Uso: scripts/instalar.sh          (instala)
 #      scripts/instalar.sh --abrir  (instala e abre)
 # O cofre fica em ~/Library/Application Support/Freedom Password e não é tocado.
+# Antes da primeira instalação com iCloud, o esquema (VaultHeader, VaultItem) precisa estar publicado em produção
+# no CloudKit Console; depois disso o esquema de produção só pode ganhar campos.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,9 +15,15 @@ if [[ ! -w "$DESTINO" ]]; then
   exit 1
 fi
 
-echo "Compilando (Release)…"
-xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -configuration Release \
-  -destination 'generic/platform=macOS' -derivedDataPath build -allowProvisioningUpdates -quiet build
+echo "Arquivando (Release)…"
+rm -rf build/FreedomPassword.xcarchive build/export
+xcodebuild archive -project FreedomPassword.xcodeproj -scheme FreedomPassword -configuration Release \
+  -destination 'generic/platform=macOS' -archivePath build/FreedomPassword.xcarchive -derivedDataPath build \
+  -allowProvisioningUpdates -quiet
+
+echo "Assinando com Developer ID…"
+xcodebuild -exportArchive -archivePath build/FreedomPassword.xcarchive -exportPath build/export \
+  -exportOptionsPlist Config/ExportOptions-DeveloperID.plist -allowProvisioningUpdates -quiet
 
 # Encerra a cópia aberta antes de substituir o app (ela limpa a área de transferência ao sair).
 if pgrep -x "Freedom Password" >/dev/null; then
@@ -24,7 +32,7 @@ if pgrep -x "Freedom Password" >/dev/null; then
 fi
 
 rm -rf "$DESTINO/$APP"
-cp -R "build/Build/Products/Release/$APP" "$DESTINO/"
+cp -R "build/export/$APP" "$DESTINO/"
 echo "Instalado em $DESTINO/$APP"
 
 if [[ -d "$HOME/Applications/$APP" ]]; then

@@ -10,8 +10,10 @@ código e comentários em inglês).
 ```bash
 cd FreedomCore && swift test
 cd FreedomCore && swift build --build-tests -Xswiftc -warnings-as-errors
-xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -configuration Debug -destination 'platform=macOS' -derivedDataPath build -allowProvisioningUpdates SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
-xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -destination 'platform=macOS' -derivedDataPath build -allowProvisioningUpdates test
+xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath build -allowProvisioningUpdates SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
+xcodebuild -project FreedomPassword.xcodeproj -scheme FreedomPassword -destination 'platform=macOS,arch=arm64' -derivedDataPath build -allowProvisioningUpdates test
+TEST_RUNNER_FP_CLOUD_TESTS=1 xcodebuild … test        # inclui o teste de integração com o iCloud real (desenvolvimento)
+"build/Build/Products/Debug/Freedom Password.app/Contents/MacOS/Freedom Password" --cloud-check
 xcrun xcresulttool get test-results tests --path "$(ls -td build/Logs/Test/*.xcresult | head -1)"
 open -n "build/Build/Products/Debug/Freedom Password.app" --args -debugVaultDirectory /caminho/de/teste
 scripts/instalar.sh --abrir
@@ -71,6 +73,29 @@ scripts/instalar.sh --abrir
 - Lição (14/12/2026): `.fixedSize(horizontal: false, vertical: true)` em texto dentro de uma coluna do
   `NavigationSplitView` explode a altura mínima (o texto é medido com largura mínima) e a janela inteira fica
   deslocada. Cabeçalhos de coluna vão em `.safeAreaInset(edge: .top)` e sem `fixedSize`.
+
+## Etapa 4 — iCloud (CloudKit)
+- Container `iCloud.com.samuelrodrigues.FreedomPassword`, banco privado, **uma zona por cofre** (`Cofre-<UUID>`).
+  Registros: `VaultHeader` (nome `header`: `vaultID`, `header` = JSON do cabeçalho, `changedAt`) e `VaultItem` (nome =
+  UUID do item: `vaultID`, `version`, `modifiedAt`, `ciphertext`). Nada em claro além disso; Chave Secreta nunca sobe.
+- `Sync/CloudSync` (`CKSyncEngine`, só com o cofre desbloqueado; mudanças feitas offline ficam no estado do motor),
+  `CloudRecords`, `SyncStateFile` (`sync-development.json`/`sync-production.json` ao lado do cofre: estado do motor,
+  change tags e o nosso token da zona), `SyncMerge` (vence o `modifiedAt` mais novo, empate = servidor; a senha do
+  perdedor vai para o histórico do vencedor), `CloudVaultLocator` (assistente num Mac novo), `CloudCheck`.
+- **Lições (14/12/2026, teste de integração):** (1) em `serverRecordChanged` o motor já tirou o save da fila: trate
+  sempre como conflito com edição local (`resolveConflict`), senão a edição local é sobrescrita; (2) depois da primeira
+  passada, `CKSyncEngine.fetchChanges()` volta em ~1 ms sem ir à rede se não chegou push (e push não chega entre
+  sessões no mesmo Mac): o "Sincronizar agora" também lê a zona direto (`fetchZoneDirectly`, token próprio); (3) uma
+  passada por vez (`syncNow` encadeia).
+- Teste de integração (`CloudIntegrationTests`, só com `FP_CLOUD_TESTS=1`): dois "Macs" numa zona `Teste-<id>-…`, apaga
+  todas as zonas `Teste-` no início e no fim. Debug: `-debugVaultDirectory <pasta>` desliga a sincronização, a menos que
+  venha `-debugSyncZone <nome>` (zona `Teste-<nome>-Cofre-…`).
+- Instalação: `scripts/instalar.sh` arquiva e exporta com **Developer ID** (`Config/ExportOptions-DeveloperID.plist`,
+  iCloud de **produção**, hardened runtime no Release). Debug e testes usam o ambiente de desenvolvimento. O esquema de
+  produção é publicado no CloudKit Console e depois disso **só pode ganhar campos**.
+- Assinatura: `CODE_SIGN_ENTITLEMENTS = Config/FreedomPassword.entitlements` (CloudKit + push); todo `xcodebuild`
+  precisa de `-allowProvisioningUpdates`. O app instalado e o Debug têm o mesmo bundle ID: o controle de apps (computer
+  use) não distingue as duas cópias — para ver a cópia de teste, capture a janela pelo PID (`screencapture -l`).
 
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).

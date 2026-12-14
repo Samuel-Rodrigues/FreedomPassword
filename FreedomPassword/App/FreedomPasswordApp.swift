@@ -2,17 +2,20 @@ import FreedomCore
 import SwiftUI
 
 struct FreedomPasswordApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
         Window("Freedom Password", id: "main") {
             RootView()
+                .environment(model)
                 .environment(model.session)
                 .environment(model.clipboard)
+                .environment(model.cloudSync)
                 .task { await model.start() }
         }
         .windowResizability(.contentSize)
-        .commands { AppCommands(session: model.session) }
+        .commands { AppCommands(session: model.session, cloudSync: model.cloudSync) }
 
         Window("Gerador de senhas", id: PasswordGeneratorView.windowID) {
             PasswordGeneratorView(mode: .copy)
@@ -23,8 +26,10 @@ struct FreedomPasswordApp: App {
 
         Settings {
             SettingsView()
+                .environment(model)
                 .environment(model.session)
                 .environment(model.clipboard)
+                .environment(model.cloudSync)
         }
     }
 }
@@ -47,6 +52,7 @@ extension FocusedValues {
 
 struct AppCommands: Commands {
     let session: VaultSession
+    let cloudSync: CloudSync
     @FocusedValue(\.itemActions) private var actions
 
     var body: some Commands {
@@ -87,6 +93,8 @@ struct AppCommands: Commands {
             Button("Bloquear") { session.lock() }
                 .keyboardShortcut("l")
                 .disabled(!session.isUnlocked)
+            Button("Sincronizar agora") { Task { await cloudSync.syncNow() } }
+                .disabled(!cloudSync.isRunning)
             Divider()
             OpenGeneratorButton()
         }

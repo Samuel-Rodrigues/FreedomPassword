@@ -10,6 +10,7 @@ nonisolated enum SettingsKey {
     static let clipboardClearSeconds = "clipboardClearSeconds"
     static let backupsToKeep = "backupsToKeep"
     static let sortOrder = "itemSortOrder"
+    static let syncEnabled = "syncEnabled"
 
     static var defaults: [String: Any] {
         [
@@ -19,6 +20,7 @@ nonisolated enum SettingsKey {
             clipboardClearSeconds: 60,
             backupsToKeep: VaultStorage.defaultBackupsToKeep,
             sortOrder: ItemSortOrder.name.rawValue,
+            syncEnabled: true,
         ]
     }
 

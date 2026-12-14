@@ -140,5 +140,5 @@ Nas próximas vezes, troque só o número da etapa.
 
 ## 7. Decisões em aberto
 - [x] PBKDF2 (sem dependências) ou Argon2id (libsodium)? → **PBKDF2 + Chave Secreta** (decidido na etapa 1, 13/12/2026).
-- [ ] Assinar o Apple Developer Program antes da etapa 4?
+- [x] Assinar o Apple Developer Program antes da etapa 4? → **já assinado** (time UD9LSJAYDC, usado também pelo Bilhetes; 14/12/2026).
 - [ ] Ícone e cor do app.

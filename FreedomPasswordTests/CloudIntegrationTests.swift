@@ -1,0 +1,117 @@
+import CloudKit
+import Foundation
+import FreedomCore
+import Testing
+@testable import FreedomPassword
+
+/// Real iCloud (development environment), in a throwaway zone "Teste-<uuid>-Cofre-…" that is deleted at the end.
+/// Runs only with `TEST_RUNNER_FP_CLOUD_TESTS=1 xcodebuild … test` (needs the signed app as test host).
+@MainActor
+@Suite("iCloud integration", .enabled(if: ProcessInfo.processInfo.environment["FP_CLOUD_TESTS"] == "1"),
+       .serialized, .timeLimit(.minutes(5)))
+struct CloudIntegrationTests {
+    static let password = "cavalo correto bateria grampo"
+
+    /// Syncs every side in turn until `condition` holds and nothing is left to send. iCloud's change feed takes a
+    /// few seconds to show a new change, so a single fetch right after a send is not enough.
+    @discardableResult
+    func converge(_ syncs: [CloudSync], seconds: Double = 60, until condition: () -> Bool) async -> Bool {
+        let deadline = Date.now.addingTimeInterval(seconds)
+        repeat {
+            for sync in syncs { await sync.syncNow() }
+            if condition() && syncs.allSatisfy({ !$0.hasPendingChanges }) { return true }
+            try? await Task.sleep(for: .seconds(1))
+        } while Date.now < deadline
+        return false
+    }
+
+    /// Removes every "Teste-…" zone (this run's and leftovers of interrupted runs).
+    static func deleteTestZones() async {
+        let database = CKContainer(identifier: CloudRecords.containerIdentifier).privateCloudDatabase
+        guard let zones = try? await database.allRecordZones() else { return }
+        for zone in zones where zone.zoneID.zoneName.hasPrefix("Teste-") {
+            _ = try? await database.deleteRecordZone(withID: zone.zoneID)
+        }
+    }
+
+    @Test func twoMacsThroughICloud() async throws {
+        await Self.deleteTestZones()
+        let prefix = "Teste-\(UUID().uuidString.prefix(8))-"
+        let keys = InMemorySecretKeyStore()
+
+        // Mac A creates the vault and syncs it up.
+        let locationA = makeTemporaryLocation()
+        let a = makeSession(location: locationA, secretKeys: keys)
+        await a.load()
+        let secretKey = try await a.createVault(password: Self.password)
+        a.finishSetup()
+        let syncA = CloudSync(session: a, directory: locationA.directory, testPrefix: prefix)
+        syncA.start()
+        let banco = VaultItem.login("Banco", username: "samuel", password: "senha-1")
+        try a.save(banco)
+        await syncA.syncNow()
+        #expect(syncA.status.detail == nil, "\(syncA.status)")
+
+        // Mac B finds it and opens it with the Secret Key.
+        let found = try #require(try await CloudVaultLocator.find(testPrefix: prefix))
+        #expect(found.file.header == a.currentHeader)
+        #expect(found.file.items.map(\.id) == [banco.id])
+        let locationB = makeTemporaryLocation()
+        let b = makeSession(location: locationB, secretKeys: InMemorySecretKeyStore())
+        await b.load()
+        try FileManager.default.createDirectory(at: locationB.directory, withIntermediateDirectories: true)
+        SyncStateFile(zoneName: found.zoneName, engineState: nil, systemFields: found.systemFields,
+                      headerChangedAt: found.headerChangedAt).save(to: SyncStateFile.url(in: locationB.directory))
+        try await b.adoptCloudVault(found.file, password: Self.password, secretKeyText: secretKey.formatted)
+        #expect(b.items.first?.content == banco.content)
+        let syncB = CloudSync(session: b, directory: locationB.directory, testPrefix: prefix)
+        syncB.start()
+        await syncB.syncNow()
+
+        // B edits and adds; A fetches.
+        var edited = banco
+        edited.content = .login(LoginItem(title: "Banco", username: "samuel", password: "senha-2"))
+        try b.save(edited)
+        let correio = VaultItem.login("Correio")
+        try b.save(correio)
+        let edited2 = await converge([syncB, syncA]) {
+            if case .login(let login) = a.item(id: banco.id)?.content { return login.password == "senha-2" && a.items.count == 2 }
+            return false
+        }
+        #expect(edited2)
+        guard case .login(let onA) = a.item(id: banco.id)?.content else {
+            Issue.record("A did not receive the edit")
+            return
+        }
+        #expect(onA.password == "senha-2")
+        #expect(onA.passwordHistory.map(\.password) == ["senha-1"])
+
+        // A deletes; B fetches.
+        try a.delete(id: correio.id)
+        #expect(await converge([syncA, syncB]) { b.item(id: correio.id) == nil })
+
+        // Conflict: both edit the same item before syncing; the later edit (B) wins, A's password is kept.
+        var fromA = try #require(a.item(id: banco.id))
+        fromA.content = .login(LoginItem(title: "Banco", username: "samuel", password: "conflito-A"))
+        try a.save(fromA, now: .now)
+        var fromB = try #require(b.item(id: banco.id))
+        fromB.content = .login(LoginItem(title: "Banco", username: "samuel", password: "conflito-B"))
+        try b.save(fromB, now: .now.addingTimeInterval(5))
+        let merged = await converge([syncA, syncB]) {
+            [a, b].allSatisfy { session in
+                guard case .login(let login) = session.item(id: banco.id)?.content else { return false }
+                return login.password == "conflito-B" && login.passwordHistory.contains { $0.password == "conflito-A" }
+            }
+        }
+        #expect(merged)
+        for session in [a, b] {
+            guard case .login(let login) = session.item(id: banco.id)?.content else { continue }
+            #expect(login.password == "conflito-B")
+            #expect(login.passwordHistory.contains { $0.password == "conflito-A" })
+        }
+
+        syncA.stop()
+        syncB.stop()
+        await Self.deleteTestZones()
+    }
+}

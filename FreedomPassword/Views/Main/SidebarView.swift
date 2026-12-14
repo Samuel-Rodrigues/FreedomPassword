@@ -24,16 +24,19 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
-            Button {
-                session.lock()
-            } label: {
-                Label("Bloquear", systemImage: "lock")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                SyncStatusButton()
+                Button {
+                    session.lock()
+                } label: {
+                    Label("Bloquear", systemImage: "lock")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.borderless)
+                .help("Bloquear o cofre (⌘L)")
             }
-            .buttonStyle(.borderless)
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.md)
-            .help("Bloquear o cofre (⌘L)")
         }
     }
 
@@ -49,5 +52,27 @@ struct SidebarView: View {
         Label(title, systemImage: symbol)
             .badge(ItemQuery.count(session.items, in: value))
             .tag(value)
+    }
+}
+
+/// iCloud status in the sidebar footer; a click syncs now (docs/DESIGN.md §10.1).
+private struct SyncStatusButton: View {
+    @Environment(CloudSync.self) private var cloudSync
+
+    var body: some View {
+        let status = cloudSync.status
+        Button {
+            Task { await cloudSync.syncNow() }
+        } label: {
+            Label(status.title, systemImage: status.symbolName)
+                .font(.caption)
+                .foregroundStyle(status.detail == nil ? Color.secondary : Color.fpWarning)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.borderless)
+        .disabled(!cloudSync.isRunning)
+        .help(status.detail ?? (cloudSync.isRunning ? "Sincronizar agora" : "Ative a sincronização em Ajustes › Cofre"))
+        .accessibilityLabel("iCloud: \(status.title)")
     }
 }

@@ -93,12 +93,37 @@ private struct SecuritySettingsView: View {
 
 private struct VaultSettingsView: View {
     @Environment(VaultSession.self) private var session
+    @Environment(AppModel.self) private var model
+    @Environment(CloudSync.self) private var cloudSync
     @AppStorage(SettingsKey.backupsToKeep) private var backupsToKeep = VaultStorage.defaultBackupsToKeep
+    @AppStorage(SettingsKey.syncEnabled) private var syncEnabled = true
     @State private var showChangePassword = false
     @State private var showEmergencyKit = false
+    @State private var showSecretKeyQR = false
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Sincronizar com o iCloud", isOn: $syncEnabled)
+                    .onChange(of: syncEnabled) { _, _ in model.updateSync() }
+                    .disabled(!SyncConfig.isAllowed)
+                LabeledContent("Situação") {
+                    Label(cloudSync.status.title, systemImage: cloudSync.status.symbolName)
+                        .foregroundStyle(cloudSync.status.detail == nil ? Color.secondary : Color.fpWarning)
+                }
+                if let detail = cloudSync.status.detail {
+                    InlineError(message: detail)
+                }
+                Button("Mostrar Chave Secreta para outro aparelho…") { showSecretKeyQR = true }
+                    .disabled(!session.isUnlocked)
+            } header: {
+                Text("iCloud")
+            } footer: {
+                Text("Só sobem os itens já criptografados. A Chave Secreta e a senha mestra nunca vão para o iCloud: "
+                     + "em outro aparelho, use o Kit de Emergência ou o QR code acima.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             Section("Arquivo") {
                 LabeledContent("Local") {
                     Text(session.storage.location.vaultURL.path)
@@ -147,10 +172,12 @@ private struct VaultSettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $showChangePassword) { ChangePasswordView() }
         .sheet(isPresented: $showEmergencyKit) { EmergencyKitSheet() }
+        .sheet(isPresented: $showSecretKeyQR) { SecretKeyQRSheet() }
         .onChange(of: session.isUnlocked) { _, unlocked in
             if !unlocked {
                 showChangePassword = false
                 showEmergencyKit = false
+                showSecretKeyQR = false
             }
         }
     }
