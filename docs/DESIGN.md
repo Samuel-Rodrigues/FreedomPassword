@@ -470,3 +470,40 @@ apagar (não tem volta), mensagem curta de sucesso, rótulos em botões só com 
    Remova lá também, em Segurança." A lista mostra o ícone de passkey ao lado do login.
 4. **Salvar passkey (Mac, janela da extensão 460 × 520):** o mesmo conteúdo com botões de rádio, "Cancelar" e
    "Salvar com Touch ID" (principal, Return).
+
+## 18. Anexos (0.9)
+
+Prévia: quadro "Freedom Password — layouts", linha "Anexos" (4 telas). Skill UI UX Pro Max: progresso visível ao
+adicionar, nada só por arrastar (sempre há o botão "Adicionar arquivo…"), erro anunciado (`role=alert`) logo abaixo de
+onde aconteceu, miniaturas pequenas, confirmação antes de apagar.
+
+### 18.1 Como funciona
+
+- **Em qualquer item** (login, nota, cartão): fotos, PDFs e qualquer arquivo, até **50 MB cada**.
+- **Criptografia:** cada arquivo é criptografado com AES-256-GCM pela chave do cofre, com o ID do cofre e do anexo como
+  dados autenticados (como os itens). O nome, o tipo e o tamanho ficam **dentro do item** criptografado
+  (`VaultItem.attachments`, campo novo opcional); o arquivo cifrado fica separado em `Anexos/<id>.fpanexo`, ao lado do
+  cofre, porque um item precisa continuar pequeno.
+- **iCloud:** um tipo de registro novo, `VaultAttachment` (ID do cofre + arquivo cifrado como asset do CloudKit). É uma
+  mudança no esquema de produção: publicar uma vez pelo CloudKit Console antes da versão sair (só acrescenta, como
+  manda a regra do esquema). Os aparelhos baixam o arquivo quando ele é aberto pela primeira vez, não todos de uma vez.
+- **Nada decifrado no disco:** visualizar abre o arquivo só na memória (imagens e PDFs). "Salvar cópia…" (Mac) e
+  "Compartilhar" (iPhone) gravam uma cópia **sem criptografia** onde você escolher, com esse aviso na tela.
+- **Itens sensíveis:** abrir, salvar ou compartilhar um anexo pede Touch ID / Face ID antes.
+- **Lixeira e backup:** os anexos acompanham o item na lixeira e saem junto quando ele sai de vez. "Exportar backup"
+  passa a gerar um `.fpbackup` (o cofre + a pasta de anexos, tudo ainda criptografado); restaurar aceita os dois formatos.
+- **Importar do 1Password:** os documentos e anexos do `.1pux` passam a vir junto (hoje ficam de fora).
+
+### 18.2 Telas
+
+1. **Anexos no detalhe (Mac):** seção "Anexos (3)" com o limite ao lado; uma linha por arquivo (miniatura 40 px para
+   imagem, selo PDF/TXT para os outros, nome, tamanho, data); a linha selecionada mostra "Visualizar", "Salvar cópia…"
+   e "Apagar…". Abaixo, a área "Arraste arquivos para cá ou Adicionar arquivo…", a barra "Criptografando x… 60%" e o
+   erro de tamanho em vermelho.
+2. **Visualizar (Mac, janela):** nome no topo, "Salvar cópia…" e "Fechar" (principal); imagem ou PDF no centro; rodapé
+   "Aberto só na memória: nada decifrado é gravado no disco."
+3. **Anexos no iPhone:** seção "Anexos" com linhas (toque abre) e "＋ Adicionar anexo", que oferece **Escanear documento**
+   (câmera, recorta o papel), **Escolher foto** e **Escolher arquivo**. Rodapé: "Itens sensíveis pedem Face ID para abrir
+   os anexos." Deslizar apaga (com confirmação).
+4. **Ver anexo (iPhone, tela cheia):** "Fechar", nome, "Compartilhar"; pinça para ampliar; aviso de que compartilhar cria
+   uma cópia sem criptografia.
