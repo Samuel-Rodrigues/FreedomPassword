@@ -5,12 +5,20 @@ import Foundation
 /// stay notes, and every other category (bank account, crypto wallet, identity, SSH key…) becomes a secure note
 /// with all its fields as text. Archived items and file attachments are not imported, only counted.
 public enum OnePasswordImport {
+    /// A file attached in 1Password: it lives in the export's `files/` folder as "<documentId>__<name>".
+    public struct ImportedFile: Sendable, Equatable {
+        public var itemID: UUID
+        public var documentID: String
+        public var fileName: String
+    }
+
     public struct Result: Sendable {
         public var items: [VaultItem]
         public var archivedSkipped: Int
-        /// Items whose attached files (documents, attachments) were left out; the item itself is imported.
+        /// Items that have attached files (documents, attachments); the files themselves are in `files`.
         public var withFilesLeftOut: Int
         public var vaultNames: [String]
+        public var files: [ImportedFile] = []
 
         public func count(of kind: ItemKind) -> Int { items.filter { $0.kind == kind }.count }
     }
@@ -38,6 +46,9 @@ public enum OnePasswordImport {
                     let item = convert(raw)
                     if item.hadFiles { result.withFilesLeftOut += 1 }
                     result.items.append(item.vaultItem)
+                    result.files += item.files.map {
+                        ImportedFile(itemID: item.vaultItem.id, documentID: $0.documentID, fileName: $0.fileName)
+                    }
                 }
             }
         }
@@ -91,7 +102,8 @@ public enum OnePasswordImport {
         var raw: Any
     }
 
-    private static func convert(_ raw: [String: Any]) -> (vaultItem: VaultItem, hadFiles: Bool) {
+    private static func convert(_ raw: [String: Any]) -> (vaultItem: VaultItem, hadFiles: Bool,
+                                                          files: [(documentID: String, fileName: String)]) {
         let overview = raw["overview"] as? [String: Any] ?? [:]
         let details = raw["details"] as? [String: Any] ?? [:]
         let category = raw["categoryUuid"] as? String ?? ""
@@ -101,6 +113,15 @@ public enum OnePasswordImport {
         let hadFiles = category == "006" || details["documentAttributes"] != nil
             || !((raw["files"] as? [Any]) ?? []).isEmpty
             || fields.contains { $0.kind == "file" }
+        var files: [(documentID: String, fileName: String)] = []
+        if let document = details["documentAttributes"] as? [String: Any], let id = document["documentId"] as? String {
+            files.append((id, document["fileName"] as? String ?? "documento"))
+        }
+        for field in fields where field.kind == "file" {
+            if let file = field.raw as? [String: Any], let id = file["documentId"] as? String {
+                files.append((id, file["fileName"] as? String ?? (field.title.isEmpty ? "anexo" : field.title)))
+            }
+        }
 
         let content: ItemContent
         switch category {
@@ -116,7 +137,6 @@ public enum OnePasswordImport {
             text = join(text, join(logins, lines(fields)))
             let urls = siteList(overview)
             if !urls.isEmpty { text = join(text, "Sites: " + urls.joined(separator: ", ")) }
-            if category == "006" { text = join(text, "O arquivo anexado não foi importado.") }
             content = .secureNote(SecureNote(title: title, text: join(text, notesPlain)))
         }
 
@@ -124,7 +144,7 @@ public enum OnePasswordImport {
                              isFavorite: (raw["favIndex"] as? Int ?? 0) > 0,
                              requiresConfirmation: sensitiveCategories.contains(category))
         if let updated = date(raw["updatedAt"]) { item.modifiedAt = max(updated, item.createdAt) }
-        return (item, hadFiles)
+        return (item, hadFiles, files)
     }
 
     private static func login(title: String, overview: [String: Any], details: [String: Any], fields: [Field],

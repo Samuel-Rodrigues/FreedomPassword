@@ -30,6 +30,7 @@ struct ItemDetailView: View {
                 header(item)
                 fieldsSection(item)
                 notesSection(item)
+                AttachmentsSection(item: item)
                 if case .login(let login) = item.content, !login.passkeys.isEmpty {
                     passkeysSection(item, login.passkeys)
                 }

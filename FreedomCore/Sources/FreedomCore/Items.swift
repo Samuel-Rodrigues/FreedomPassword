@@ -193,6 +193,8 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var requiresConfirmation: Bool
     /// When the item went to the trash ("Itens apagados"); nil for a live item. See `Trash`.
     public var deletedAt: Date?
+    /// Files attached to the item (0.9). Only their description lives here; the encrypted files are stored apart.
+    public var attachments: [AttachmentRef]
     public var content: ItemContent
 
     public init(
@@ -205,6 +207,7 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         self.isFavorite = isFavorite
         self.requiresConfirmation = requiresConfirmation
         self.deletedAt = nil
+        self.attachments = []
         self.content = content
     }
 
@@ -213,10 +216,22 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var kind: ItemKind { content.kind }
 
     private enum CodingKeys: String, CodingKey {
-        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, content
+        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, content
     }
 
-    /// `requiresConfirmation` came in 0.4.1 and `deletedAt` in 0.6: items written before decode with them off.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(modifiedAt, forKey: .modifiedAt)
+        try container.encode(isFavorite, forKey: .isFavorite)
+        try container.encode(requiresConfirmation, forKey: .requiresConfirmation)
+        try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        if !attachments.isEmpty { try container.encode(attachments, forKey: .attachments) }
+        try container.encode(content, forKey: .content)
+    }
+
+    /// `requiresConfirmation` came in 0.4.1, `deletedAt` in 0.6, `attachments` in 0.9: older items decode without them.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -225,6 +240,7 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         requiresConfirmation = try container.decodeIfPresent(Bool.self, forKey: .requiresConfirmation) ?? false
         deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
+        attachments = try container.decodeIfPresent([AttachmentRef].self, forKey: .attachments) ?? []
         content = try container.decode(ItemContent.self, forKey: .content)
     }
 }

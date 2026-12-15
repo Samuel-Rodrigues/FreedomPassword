@@ -34,7 +34,7 @@ struct OnePasswordImportTests {
       {"uuid":"e","createdAt":1700000000,"updatedAt":1700000000,"state":"archived","categoryUuid":"001",
        "details":{},"overview":{"title":"Velho"}},
       {"uuid":"f","createdAt":1700000000,"updatedAt":1700000000,"state":"active","categoryUuid":"006",
-       "details":{"documentAttributes":{"fileName":"rg.pdf"}},"overview":{"title":"RG"}}
+       "details":{"documentAttributes":{"fileName":"rg.pdf","documentId":"doc123","decryptedSize":10}},"overview":{"title":"RG"}}
     ]}]}]}
     """#
 
@@ -51,6 +51,9 @@ struct OnePasswordImportTests {
         #expect(result.count(of: .card) == 1)
         #expect(result.count(of: .secureNote) == 3)
         #expect(result.vaultNames == ["Pessoal"])
+        #expect(result.files.map(\.documentID) == ["doc123"])
+        #expect(result.files.first?.fileName == "rg.pdf")
+        #expect(result.files.first?.itemID == result.items.last?.id)
     }
 
     @Test func loginKeepsEverything() throws {

@@ -15,7 +15,7 @@ struct BackupView: View {
     private enum Step {
         case start
         case needsKeys(file: URL, backup: VaultFile)
-        case review(file: URL, plan: BackupRestorePlan)
+        case review(file: URL, plan: BackupRestorePlan, backupVaultID: UUID)
         case restored(count: Int)
     }
 
@@ -27,6 +27,9 @@ struct BackupView: View {
     @State private var password = ""
     @State private var secretKeyText = ""
     @State private var isWorking = false
+    /// Unpacked `.fpbackup` (temporary, still encrypted): its attachment files.
+    @State private var attachmentsFolder: URL?
+    @State private var archiveCleanUp: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
@@ -41,8 +44,8 @@ struct BackupView: View {
         .padding(Spacing.xl)
         .frame(width: 520)
         .fileExporter(isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
-                      document: exportDocument, contentType: Self.fileType,
-                      defaultFilename: "Freedom Password backup \(Date.now.formatted(.iso8601.year().month().day()))") { result in
+                      document: exportDocument, contentType: BackupArchive.type,
+                      defaultFilename: "Freedom Password backup \(Date.now.formatted(.iso8601.year().month().day())).\(BackupArchive.fileExtension)") { result in
             switch result {
             case .success(let url):
                 try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -51,7 +54,7 @@ struct BackupView: View {
                 error = "Não foi possível salvar o backup: \(failure.localizedDescription)"
             }
         }
-        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [Self.fileType]) { result in
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [Self.fileType, BackupArchive.type]) { result in
             if case .success(let url) = result { open(url) }
         }
         .onChange(of: session.isUnlocked) { _, unlocked in
@@ -66,8 +69,8 @@ struct BackupView: View {
             start
         case .needsKeys(let file, let backup):
             keys(file: file, backup: backup)
-        case .review(let file, let plan):
-            review(file: file, plan: plan)
+        case .review(let file, let plan, let backupVaultID):
+            review(file: file, plan: plan, backupVaultID: backupVaultID)
         case .restored(let count):
             restored(count: count)
         }
@@ -79,7 +82,7 @@ struct BackupView: View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
             header("externaldrive", "Backup do cofre")
             card(symbol: "square.and.arrow.up", title: "Exportar backup",
-                 text: "Uma cópia criptografada do cofre para guardar fora do iCloud (pendrive, HD externo). "
+                 text: "Uma cópia criptografada do cofre e dos anexos para guardar fora do iCloud (pendrive, HD externo). "
                        + "Abre só com a senha mestra e a Chave Secreta do Kit de Emergência.") {
                 Button("Exportar backup…") { export() }
                     .buttonStyle(.borderedProminent)
@@ -140,7 +143,7 @@ struct BackupView: View {
         }
     }
 
-    private func review(file: URL, plan: BackupRestorePlan) -> some View {
+    private func review(file: URL, plan: BackupRestorePlan, backupVaultID: UUID) -> some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
             header("doc.text.magnifyingglass", plan.missing.isEmpty ? "Nada a restaurar" : "Itens para restaurar")
             Text(file.lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -169,7 +172,9 @@ struct BackupView: View {
                 Button("Voltar") { reset() }
                     .keyboardShortcut(.cancelAction)
                 if !plan.missing.isEmpty {
-                    Button("Restaurar \(plan.missing.count) \(plan.missing.count == 1 ? "item" : "itens")") { restore(plan.missing) }
+                    Button("Restaurar \(plan.missing.count) \(plan.missing.count == 1 ? "item" : "itens")") {
+                        restore(plan.missing, backupVaultID: backupVaultID)
+                    }
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(.borderedProminent)
                         .tint(Color.fpAccent)
@@ -197,7 +202,8 @@ struct BackupView: View {
         error = nil
         message = nil
         do {
-            exportDocument = VaultBackupDocument(data: try session.backupData())
+            exportDocument = VaultBackupDocument(data: try BackupArchive.make(
+                vault: session.backupData(), attachments: session.attachmentFilesForBackup()))
         } catch {
             self.error = error.localizedDescription
         }
@@ -208,10 +214,14 @@ struct BackupView: View {
         message = nil
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), let backup = try? VaultFile.decode(from: data) else {
+        cleanUpArchive()
+        guard let opened = try? BackupArchive.open(url) else {
             error = "Esse arquivo não é um backup do Freedom Password."
             return
         }
+        let backup = opened.vault
+        attachmentsFolder = opened.attachments
+        archiveCleanUp = opened.cleanUp
         if backup.header.vaultID == session.vaultID {
             review(file: url, backup: backup, password: nil, secretKeyText: nil)
         } else {
@@ -227,7 +237,8 @@ struct BackupView: View {
                 let items = try await session.items(inBackup: backup, password: password, secretKeyText: secretKeyText)
                 self.password = ""
                 self.secretKeyText = ""
-                step = .review(file: file, plan: BackupRestorePlan(backup: items, current: session.allItems))
+                step = .review(file: file, plan: BackupRestorePlan(backup: items, current: session.allItems),
+                               backupVaultID: backup.header.vaultID)
             } catch FreedomCoreError.invalidSecretKey {
                 error = "Chave Secreta inválida. Confira cada caractere no Kit de Emergência."
             } catch {
@@ -237,16 +248,23 @@ struct BackupView: View {
         }
     }
 
-    private func restore(_ items: [VaultItem]) {
+    private func restore(_ items: [VaultItem], backupVaultID: UUID) {
         do {
-            try session.addImported(items)
+            try session.addRestored(items, attachmentsFolder: attachmentsFolder, backupVaultID: backupVaultID)
             step = .restored(count: items.count)
         } catch {
             self.error = "Não foi possível gravar no cofre: \(error.localizedDescription)"
         }
     }
 
+    private func cleanUpArchive() {
+        archiveCleanUp?()
+        archiveCleanUp = nil
+        attachmentsFolder = nil
+    }
+
     private func reset() {
+        cleanUpArchive()
         step = .start
         password = ""
         secretKeyText = ""
@@ -295,7 +313,7 @@ struct BackupView: View {
 
 /// The encrypted vault bytes, for the save panel.
 struct VaultBackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [BackupView.fileType] }
+    static var readableContentTypes: [UTType] { [BackupView.fileType, BackupArchive.type] }
     let data: Data
 
     init(data: Data) {

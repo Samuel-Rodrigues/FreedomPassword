@@ -16,7 +16,7 @@ struct OnePasswordImportView: View {
         case intro
         case reading
         case summary(file: URL, result: OnePasswordImport.Result, fresh: [VaultItem])
-        case done(file: URL, count: Int)
+        case done(file: URL, count: Int, files: Int, filesMissing: Int)
         case trashed(count: Int)
     }
 
@@ -24,6 +24,7 @@ struct OnePasswordImportView: View {
     @State private var error: String?
     @State private var choosingFile = false
     @State private var isImporting = false
+    @State private var fileProgress: (done: Int, total: Int)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
@@ -65,8 +66,8 @@ struct OnePasswordImportView: View {
             .frame(maxWidth: .infinity, minHeight: 200)
         case .summary(let file, let result, let fresh):
             summary(file: file, result: result, fresh: fresh)
-        case .done(let file, let count):
-            done(file: file, count: count)
+        case .done(let file, let count, let files, let missing):
+            done(file: file, count: count, files: files, filesMissing: missing)
         case .trashed(let count):
             trashed(count: count)
         }
@@ -121,8 +122,16 @@ struct OnePasswordImportView: View {
                 if result.archivedSkipped > 0 {
                     infoRow("archivebox", "\(result.archivedSkipped) \(result.archivedSkipped == 1 ? "item arquivado não será importado" : "itens arquivados não serão importados").")
                 }
-                if result.withFilesLeftOut > 0 {
-                    infoRow("paperclip", "\(result.withFilesLeftOut) \(result.withFilesLeftOut == 1 ? "item tem" : "itens têm") arquivos anexados: o item vem, o arquivo não.")
+                let freshIDs = Set(fresh.map(\.id))
+                let files = result.files.filter { freshIDs.contains($0.itemID) }.count
+                if files > 0 {
+                    infoRow("paperclip", "\(files) \(files == 1 ? "arquivo anexado vem" : "arquivos anexados vêm") junto, criptografados (até 50 MB cada).")
+                }
+            }
+            if let fileProgress {
+                HStack(spacing: Spacing.sm) {
+                    Text("Trazendo anexos (\(fileProgress.done) de \(fileProgress.total))…").foregroundStyle(.secondary)
+                    ProgressView(value: Double(fileProgress.done), total: Double(fileProgress.total))
                 }
             }
             if let error { InlineError(message: error) }
@@ -130,7 +139,7 @@ struct OnePasswordImportView: View {
                 Button("Cancelar") { step = .intro }
                     .keyboardShortcut(.cancelAction)
                 Button(fresh.isEmpty ? "Nada novo para importar" : "Importar \(fresh.count) \(fresh.count == 1 ? "item" : "itens")") {
-                    save(fresh, from: file)
+                    save(fresh, from: file, files: result.files)
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -140,10 +149,17 @@ struct OnePasswordImportView: View {
         }
     }
 
-    private func done(file: URL, count: Int) -> some View {
+    private func done(file: URL, count: Int, files: Int, filesMissing: Int) -> some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
             header(symbol: "checkmark.circle.fill", title: "\(count) \(count == 1 ? "item importado" : "itens importados")",
                    color: Color.fpSuccess)
+            if files > 0 {
+                Text("\(files) \(files == 1 ? "anexo veio" : "anexos vieram") junto.").foregroundStyle(.secondary)
+            }
+            if filesMissing > 0 {
+                Text("\(filesMissing) \(filesMissing == 1 ? "anexo não pôde ser trazido" : "anexos não puderam ser trazidos") (não estavam no arquivo ou passam de 50 MB).")
+                    .foregroundStyle(Color.fpWarning)
+            }
             Text("Os itens já estão no cofre e sobem para o iCloud com a sincronização.")
                 .foregroundStyle(.secondary)
             WarningBox(text: "\"\(file.lastPathComponent)\" continua no disco com as senhas em texto aberto. "
@@ -195,16 +211,42 @@ struct OnePasswordImportView: View {
         }
     }
 
-    private func save(_ items: [VaultItem], from file: URL) {
+    private func save(_ items: [VaultItem], from file: URL, files: [OnePasswordImport.ImportedFile]) {
         isImporting = true
         error = nil
-        do {
-            try session.addImported(items)
-            step = .done(file: file, count: items.count)
-        } catch {
-            self.error = "Não foi possível gravar no cofre: \(error.localizedDescription)"
+        Task {
+            do {
+                try session.addImported(items)
+            } catch {
+                self.error = "Não foi possível gravar no cofre: \(error.localizedDescription)"
+                isImporting = false
+                return
+            }
+            // Then the attached files, one at a time (each read from the export straight into memory).
+            let ids = Set(items.map(\.id))
+            let wanted = files.filter { ids.contains($0.itemID) }
+            let entries = wanted.isEmpty ? [] : OnePasswordFile.fileEntries(of: file)
+            var brought = 0
+            var missing = 0
+            for (index, imported) in wanted.enumerated() {
+                fileProgress = (index + 1, wanted.count)
+                guard let data = OnePasswordFile.fileData(of: file, documentID: imported.documentID, entries: entries),
+                      data.count <= AttachmentRef.maximumSize else {
+                    missing += 1
+                    continue
+                }
+                let type = AttachmentFormatting.contentType(for: URL(filePath: imported.fileName))
+                if (try? await session.addAttachment(to: imported.itemID, fileName: imported.fileName, contentType: type,
+                                                     data: data)) != nil {
+                    brought += 1
+                } else {
+                    missing += 1
+                }
+            }
+            fileProgress = nil
+            step = .done(file: file, count: items.count, files: brought, filesMissing: missing)
+            isImporting = false
         }
-        isImporting = false
     }
 
     private func trash(_ file: URL, count: Int) {

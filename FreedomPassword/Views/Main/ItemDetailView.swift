@@ -17,6 +17,7 @@ struct ItemDetailView: View {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 header
                 fields
+                AttachmentsSection(item: item, protect: protect)
                 metadata
             }
             .padding(Spacing.xl)

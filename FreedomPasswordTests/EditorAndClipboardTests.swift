@@ -57,7 +57,10 @@ struct ClipboardTests {
         #expect(pasteboard.string(forType: .string) == "s3nha")
         #expect(pasteboard.types?.contains(ClipboardManager.concealedType) == true)
         #expect(clipboard.feedback == .init(message: "Senha copiada", secondsLeft: 3))
-        try await Task.sleep(for: .milliseconds(300))
+        // Three 20 ms ticks; wait for them (up to 2 s) instead of a fixed time, so a busy test run does not fail it.
+        for _ in 0..<100 where pasteboard.string(forType: .string) != nil || clipboard.feedback != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(pasteboard.string(forType: .string) == nil)
         #expect(clipboard.feedback == nil)
     }

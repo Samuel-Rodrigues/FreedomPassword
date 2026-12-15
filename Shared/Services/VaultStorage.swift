@@ -13,6 +13,12 @@ nonisolated struct VaultLocation: Sendable {
     /// Items the AutoFill extension made (new passkeys), sealed with the vault key, waiting for the app to take them
     /// into the vault. The extension never writes `cofre.fpvault` itself.
     var inboxURL: URL { directory.appending(path: "entrada.json") }
+    /// Encrypted attachment files (`<id>.fpanexo`), one per attachment.
+    var attachmentsDirectory: URL { directory.appending(path: "Anexos", directoryHint: .isDirectory) }
+    /// Files of attachments whose item was deleted for good from iCloud, kept 60 days (like the copies of the vault
+    /// taken before such deletions).
+    var deletedAttachmentsDirectory: URL { attachmentsDirectory.appending(path: "Apagados", directoryHint: .isDirectory) }
+    func attachmentURL(_ id: UUID) -> URL { attachmentsDirectory.appending(path: "\(id.uuidString).fpanexo") }
 
     /// App Group shared with the AutoFill extension. On the Mac it carries the team prefix, which works with
     /// Developer ID signing (`$(TeamIdentifierPrefix)com.samuelrodrigues.FreedomPassword` in the entitlements).
@@ -108,6 +114,52 @@ nonisolated struct VaultStorage: Sendable {
         try file.encoded().write(to: location.vaultURL, options: .atomic)
         #endif
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: location.vaultURL.path)
+    }
+
+    // MARK: - Attachment files (already encrypted)
+
+    func writeAttachment(_ sealed: Data, id: UUID) throws {
+        try makeDirectory(location.attachmentsDirectory)
+        let url = location.attachmentURL(id)
+        #if os(iOS)
+        try sealed.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try sealed.write(to: url, options: .atomic)
+        #endif
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    /// The encrypted file, here or among the ones kept after a deletion from iCloud.
+    func readAttachment(_ id: UUID) -> Data? {
+        if let data = try? Data(contentsOf: location.attachmentURL(id)) { return data }
+        return try? Data(contentsOf: location.deletedAttachmentsDirectory.appending(path: "\(id.uuidString).fpanexo"))
+    }
+
+    func hasAttachment(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: location.attachmentURL(id).path) }
+
+    func deleteAttachment(_ id: UUID) {
+        try? FileManager.default.removeItem(at: location.attachmentURL(id))
+    }
+
+    /// Moves the file aside (kept 60 days) instead of deleting it, and drops kept files older than that.
+    func setAsideAttachment(_ id: UUID, now: Date = .now) {
+        let manager = FileManager.default
+        let aside = location.deletedAttachmentsDirectory
+        try? makeDirectory(aside)
+        let target = aside.appending(path: "\(id.uuidString).fpanexo")
+        try? manager.removeItem(at: target)
+        try? manager.moveItem(at: location.attachmentURL(id), to: target)
+        try? manager.setAttributes([.modificationDate: now], ofItemAtPath: target.path)
+        for url in (try? manager.contentsOfDirectory(at: aside, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
+            if now.timeIntervalSince(date) > Self.deletionBackupDays { try? manager.removeItem(at: url) }
+        }
+    }
+
+    /// IDs of the encrypted files stored here (not the ones set aside).
+    func storedAttachmentIDs() -> [UUID] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: location.attachmentsDirectory, includingPropertiesForKeys: nil)) ?? []
+        return urls.filter { $0.pathExtension == "fpanexo" }.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
     }
 
     /// Before a permanent deletion that came from iCloud: a dated copy of the vault, kept by age (60 days) and not

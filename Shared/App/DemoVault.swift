@@ -1,5 +1,7 @@
 #if DEBUG
+import CoreGraphics
 import Foundation
+import ImageIO
 import FreedomCore
 
 /// Debug only: `-debugDemoVault YES` opens a throwaway vault with sample items (for screenshots). It lives in a
@@ -44,6 +46,35 @@ enum DemoVault {
             try session.save(VaultItem(content: item.content, createdAt: date, isFavorite: item.isFavorite,
                                        requiresConfirmation: item.requiresConfirmation), now: date)
         }
+        // Sample attachments on "Documentos" (screenshots of the attachments section).
+        if let documents = session.items.first(where: { $0.title == "Documentos" }) {
+            try await session.addAttachment(to: documents.id, fileName: "RG frente e verso.png", contentType: "public.png",
+                                            data: sampleImage())
+            try await session.addAttachment(to: documents.id, fileName: "frase-de-recuperacao.txt",
+                                            contentType: "public.plain-text",
+                                            data: Data("(exemplo) palavra1 palavra2 palavra3 palavra4\n".utf8))
+        }
+    }
+
+    /// A small "ID card" drawing, made here so no real document is needed.
+    private static func sampleImage() -> Data {
+        let width = 480, height = 300
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return Data() }
+        context.setFillColor(CGColor(red: 0.79, green: 0.85, blue: 0.92, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(CGColor(red: 0.30, green: 0.42, blue: 0.55, alpha: 1))
+        context.fill(CGRect(x: 30, y: 60, width: 130, height: 170))
+        for row in 0..<5 {
+            context.fill(CGRect(x: 190, y: 200 - row * 32, width: 240 - row * 20, height: 14))
+        }
+        guard let image = context.makeImage() else { return Data() }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return Data() }
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
     }
 }
 

@@ -243,6 +243,25 @@ scripts/instalar.sh --abrir
   ainda não é usado (pode criar uma segunda passkey para a mesma conta).
 - Espelhamento do iPhone no Mac não aciona `sceneCaptureState`: o rodapé do ajuste avisa.
 
+## Anexos (0.9)
+- `FreedomCore/Attachments`: `AttachmentRef` (nome, UTI, tamanho, data) em `VaultItem.attachments` (decodeIfPresent;
+  só gravado se houver); `UnlockedVault.sealAttachment/openAttachment` (AES-GCM, AAD = "FreedomPassword/v1/attachment"
+  + ID do cofre + ID do anexo); limite 50 MB (`attachmentTooLarge`).
+- Arquivo cifrado em `Anexos/<id>.fpanexo` ao lado do cofre (0600; iOS com file protection). `VaultSession`:
+  `addAttachment`, `attachmentData` (lê daqui ou baixa pelo `attachmentFetcher`), `deleteAttachment`,
+  `removeOrphanAttachments`; exclusão definitiva apaga os arquivos, exclusão vinda do iCloud os põe em
+  `Anexos/Apagados` por 60 dias. `addRestored` restaura itens de backup com os arquivos (re-cifra se for outro cofre).
+- iCloud: zona própria `Anexos-<ID do cofre>` (fora do `CKSyncEngine`; `nextFetchChangesOptions` limita o motor à zona
+  do cofre), registro `VaultAttachment` (`vaultID`, `file` = CKAsset do arquivo já cifrado). `AttachmentCloud` envia e
+  apaga (pendências em `anexos-<ambiente>.json`) e baixa só o arquivo aberto. **Esquema de produção:** publicar o tipo
+  `VaultAttachment` (campos `vaultID` String, `file` Asset) pelo CloudKit Console antes de instalar/publicar a 0.9.
+- Mac: `AttachmentsSection` no detalhe (lista, arrastar ou "Adicionar arquivo…", visualizar em memória com NSImage/
+  PDFKit, "Salvar cópia…", apagar). iPhone: `AttachmentsSection` (escanear com `VNDocumentCameraViewController` → PDF,
+  PhotosPicker, Arquivos; tela cheia com pinça; `ShareLink`). Itens sensíveis passam pelo `ConfirmationGate`.
+- Backup exportado: `.fpbackup` (zip via `ditto` com `cofre.fpvault` + `Anexos/`, tudo cifrado; `BackupArchive`).
+  Importar do 1Password traz os arquivos de `files/<documentId>__<nome>` (`OnePasswordFile.fileEntries/fileData`).
+- Demo (Debug): o item "Documentos" ganha dois anexos de exemplo.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

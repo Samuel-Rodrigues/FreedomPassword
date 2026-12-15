@@ -58,6 +58,7 @@ final class CloudSync: CKSyncEngineDelegate {
     @ObservationIgnored private var vaultID: UUID?
     @ObservationIgnored private var file = SyncStateFile(zoneName: "", engineState: nil, systemFields: [:])
     @ObservationIgnored private var currentPass: Task<Void, Never>?
+    @ObservationIgnored private var attachments: AttachmentCloud?
 
     /// - Parameters:
     ///   - directory: where `sync-<environment>.json` lives (the vault folder).
@@ -102,6 +103,10 @@ final class CloudSync: CKSyncEngineDelegate {
             enqueueEverything()
         }
         session.onLocalChange = { [weak self] change in self?.enqueue(change) }
+        let attachments = AttachmentCloud(session: session, vaultID: vaultID, directory: directory, testPrefix: testPrefix)
+        self.attachments = attachments
+        session.attachmentFetcher = { [weak attachments] id in try await attachments?.fetch(id) }
+        attachments.process()
         Task { await refreshAccountAndSync() }
     }
 
@@ -109,6 +114,8 @@ final class CloudSync: CKSyncEngineDelegate {
     func stop() {
         guard let engine else { return }
         session.onLocalChange = nil
+        session.attachmentFetcher = nil
+        attachments = nil
         self.engine = nil
         Task { await engine.cancelOperations() }
         status = .off
@@ -139,6 +146,8 @@ final class CloudSync: CKSyncEngineDelegate {
             // own change token. Applying a change twice is harmless.
             try await fetchZoneDirectly()
             try await engine.sendChanges()
+            attachments?.process()
+            session.removeOrphanAttachments()
             status = .upToDate(.now)
         } catch {
             Log.sync.error("Sync failed: \(error.localizedDescription, privacy: .public)")
@@ -209,6 +218,10 @@ final class CloudSync: CKSyncEngineDelegate {
             file.headerChangedAt = .now
             file.save(to: stateURL)
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(CloudRecords.headerRecordID(zoneID: zoneID))])
+        case .attachment(let id):
+            attachments?.enqueue(upload: id)
+        case .attachmentDeletion(let id):
+            attachments?.enqueue(delete: id)
         }
     }
 
@@ -354,6 +367,15 @@ final class CloudSync: CKSyncEngineDelegate {
         @unknown default:
             break
         }
+    }
+
+    /// Only the vault's zone: the attachments zone is fetched file by file, when a file is opened.
+    func nextFetchChangesOptions(
+        _ context: CKSyncEngine.FetchChangesContext, syncEngine: CKSyncEngine
+    ) async -> CKSyncEngine.FetchChangesOptions {
+        var options = context.options
+        if let zoneID { options.scope = .zoneIDs([zoneID]) }
+        return options
     }
 
     func nextRecordZoneChangeBatch(

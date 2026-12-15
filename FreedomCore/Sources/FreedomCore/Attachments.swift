@@ -1,0 +1,49 @@
+import CryptoKit
+import Foundation
+
+/// A file attached to an item: its description, kept inside the encrypted item. The file itself is encrypted on its
+/// own (`UnlockedVault.sealAttachment`) and stored next to the vault and in iCloud.
+public struct AttachmentRef: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public var id: UUID
+    public var fileName: String
+    /// Uniform type identifier ("public.jpeg", "com.adobe.pdf").
+    public var contentType: String
+    /// Size of the original (decrypted) file, in bytes.
+    public var size: Int
+    public var createdAt: Date
+
+    /// Largest file accepted.
+    public static let maximumSize = 50 * 1024 * 1024
+
+    public init(id: UUID = UUID(), fileName: String, contentType: String, size: Int, createdAt: Date = .now) {
+        self.id = id
+        self.fileName = fileName
+        self.contentType = contentType
+        self.size = size
+        self.createdAt = createdAt
+    }
+}
+
+extension UnlockedVault {
+    /// AES-256-GCM with the vault key; the vault and attachment IDs are authenticated, so a file cannot be swapped
+    /// for another attachment's or another vault's.
+    public func sealAttachment(_ data: Data, id: UUID) throws -> Data {
+        guard data.count <= AttachmentRef.maximumSize else { throw FreedomCoreError.attachmentTooLarge }
+        guard let combined = try AES.GCM.seal(data, using: vaultKey, authenticating: attachmentAAD(id)).combined else {
+            throw FreedomCoreError.corruptedItem
+        }
+        return combined
+    }
+
+    public func openAttachment(_ sealed: Data, id: UUID) throws -> Data {
+        do {
+            return try AES.GCM.open(AES.GCM.SealedBox(combined: sealed), using: vaultKey, authenticating: attachmentAAD(id))
+        } catch {
+            throw FreedomCoreError.corruptedItem
+        }
+    }
+
+    private func attachmentAAD(_ id: UUID) -> Data {
+        Data("FreedomPassword/v1/attachment".utf8) + header.vaultID.bytes + id.bytes
+    }
+}

@@ -68,7 +68,15 @@ final class VaultSession {
         case item(UUID)
         case deletion(UUID)
         case header
+        /// An attachment file to send to iCloud, or to remove from it.
+        case attachment(UUID)
+        case attachmentDeletion(UUID)
     }
+
+    /// Fetches an attachment's encrypted file from iCloud when it is not on this device (set by `CloudSync`).
+    @ObservationIgnored var attachmentFetcher: ((UUID) async throws -> Data?)?
+    /// Key of the other vault a backup was opened with (memory only, dropped on lock).
+    @ObservationIgnored private var backupOpener: UnlockedVault?
 
     @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
     @ObservationIgnored var onLocalChange: ((LocalChange) -> Void)?
@@ -211,6 +219,7 @@ final class VaultSession {
     }
 
     func lock() {
+        backupOpener = nil
         guard phase == .unlocked else { return }
         vault = nil
         unlockKey = nil
@@ -423,16 +432,109 @@ final class VaultSession {
                 throw SessionError.wrongPasswordOrSecretKey
             }
         }
+        backupOpener = backup.header.vaultID == file?.header.vaultID ? nil : opener
         return backup.items.compactMap { try? opener.open($0) }
+    }
+
+    /// Restores items from a backup together with their attachment files (`folder` holds `<id>.fpanexo` files
+    /// from a `.fpbackup`; files already here, or kept aside, are reused). Files from another vault are re-encrypted
+    /// with this vault's key.
+    func addRestored(_ restored: [VaultItem], attachmentsFolder folder: URL?, backupVaultID: UUID) throws {
+        guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
+        var brought: [UUID] = []
+        var items = restored
+        for index in items.indices {
+            items[index].attachments = items[index].attachments.filter { ref in
+                if storage.hasAttachment(ref.id) { return true }
+                let fromBackup = folder.flatMap { try? Data(contentsOf: $0.appending(path: "\(ref.id.uuidString).fpanexo")) }
+                guard var sealed = fromBackup ?? storage.readAttachment(ref.id) else { return false }
+                if backupVaultID != file?.header.vaultID {
+                    guard let opener = backupOpener, let plain = try? opener.openAttachment(sealed, id: ref.id),
+                          let resealed = try? vault.sealAttachment(plain, id: ref.id) else { return false }
+                    sealed = resealed
+                }
+                guard (try? storage.writeAttachment(sealed, id: ref.id)) != nil else { return false }
+                brought.append(ref.id)
+                return true
+            }
+        }
+        try addImported(items)
+        for id in brought { onLocalChange?(.attachment(id)) }
+    }
+
+    /// Encrypted attachment files of the live and trashed items, for an exported backup.
+    func attachmentFilesForBackup() -> [(id: UUID, sealed: Data)] {
+        allItems.flatMap(\.attachments).compactMap { ref in storage.readAttachment(ref.id).map { (ref.id, $0) } }
     }
 
     func deletePermanently(id: VaultItem.ID) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        let attachments = allItems.first { $0.id == id }?.attachments ?? []
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         onLocalChange?(.deletion(id))
+        for attachment in attachments {
+            storage.deleteAttachment(attachment.id)
+            onLocalChange?(.attachmentDeletion(attachment.id))
+        }
         allItems.removeAll { $0.id == id }
         breaches?[id] = nil
+    }
+
+    // MARK: - Attachments
+
+    /// Encrypts `data` (off the main thread), stores it next to the vault and adds it to the item.
+    @discardableResult
+    func addAttachment(to itemID: VaultItem.ID, fileName: String, contentType: String, data: Data,
+                       now: Date = .now) async throws -> AttachmentRef {
+        guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
+        guard data.count <= AttachmentRef.maximumSize else { throw FreedomCoreError.attachmentTooLarge }
+        let ref = AttachmentRef(fileName: fileName, contentType: contentType, size: data.count, createdAt: now)
+        let sealed = try await Task.detached(priority: .userInitiated) { try vault.sealAttachment(data, id: ref.id) }.value
+        try storage.writeAttachment(sealed, id: ref.id)
+        guard var item = allItems.first(where: { $0.id == itemID }) else {
+            storage.deleteAttachment(ref.id)
+            throw SessionError.notUnlocked
+        }
+        item.attachments.append(ref)
+        try save(item, now: now)
+        onLocalChange?(.attachment(ref.id))
+        return ref
+    }
+
+    /// The decrypted file, from this device or, if needed, downloaded from iCloud first. Kept only in memory.
+    func attachmentData(_ ref: AttachmentRef) async throws -> Data {
+        guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
+        var sealed = storage.readAttachment(ref.id)
+        if sealed == nil, let fetcher = attachmentFetcher, let downloaded = try await fetcher(ref.id) {
+            try storage.writeAttachment(downloaded, id: ref.id)
+            sealed = downloaded
+        }
+        guard let sealed else { throw AttachmentError.notAvailable }
+        return try await Task.detached(priority: .userInitiated) { try vault.openAttachment(sealed, id: ref.id) }.value
+    }
+
+    func deleteAttachment(_ attachmentID: UUID, from itemID: VaultItem.ID) throws {
+        guard var item = allItems.first(where: { $0.id == itemID }) else { return }
+        item.attachments.removeAll { $0.id == attachmentID }
+        try save(item)
+        storage.deleteAttachment(attachmentID)
+        onLocalChange?(.attachmentDeletion(attachmentID))
+    }
+
+    /// Files on this device that no item (trash included) mentions any more, e.g. removed on another device.
+    func removeOrphanAttachments() {
+        guard phase == .unlocked else { return }
+        let referenced = Set(allItems.flatMap { $0.attachments.map(\.id) })
+        for id in storage.storedAttachmentIDs() where !referenced.contains(id) { storage.deleteAttachment(id) }
+    }
+
+    nonisolated enum AttachmentError: LocalizedError {
+        case notAvailable
+
+        var errorDescription: String? {
+            "O arquivo ainda não chegou a este aparelho. Confira a conexão e a sincronização com o iCloud."
+        }
     }
 
     func toggleFavorite(id: VaultItem.ID) throws {
@@ -601,6 +703,9 @@ final class VaultSession {
         }
         // Gone for good: keep a copy first (someone with the iCloud account could delete twice).
         try storage.backUpBeforeRemoteDeletion(now: now)
+        for attachment in allItems.first(where: { $0.id == id })?.attachments ?? [] {
+            storage.setAsideAttachment(attachment.id, now: now)
+        }
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         allItems.removeAll { $0.id == id }

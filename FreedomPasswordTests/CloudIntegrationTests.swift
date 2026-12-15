@@ -132,6 +132,19 @@ struct CloudIntegrationTests {
         b.lock()
         try await b.unlock(password: "senha nova bem comprida")
 
+        // A attaches a file; B downloads only that file when it opens it.
+        let original = Data((0..<200_000).map { UInt8($0 % 251) })
+        let ref = try await a.addAttachment(to: banco.id, fileName: "contrato.pdf", contentType: "com.adobe.pdf", data: original)
+        #expect(await converge([syncA, syncB], seconds: 90) {
+            b.item(id: banco.id)?.attachments.contains(ref) == true
+        })
+        // Give the upload of the file itself a moment (it runs after the item is sent).
+        for _ in 0..<30 where (try? await b.attachmentData(ref)) == nil {
+            await syncA.syncNow()
+            try? await Task.sleep(for: .seconds(1))
+        }
+        #expect(try await b.attachmentData(ref) == original)
+
         syncA.stop()
         syncB.stop()
         await Self.deleteTestZones()

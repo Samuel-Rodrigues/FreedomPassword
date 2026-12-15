@@ -15,6 +15,8 @@ public enum FreedomCoreError: Error, Equatable, Sendable {
     case unsupportedFormatVersion(Int)
     /// Not a base32 TOTP key nor an `otpauth://totp` link, or unsupported parameters.
     case invalidOneTimePassword
+    /// An attachment over `AttachmentRef.maximumSize`.
+    case attachmentTooLarge
 }
 
 extension FreedomCoreError: LocalizedError {
@@ -40,6 +42,8 @@ extension FreedomCoreError: LocalizedError {
             "Este cofre usa a versão \(version) do formato, que esta versão do app não reconhece."
         case .invalidOneTimePassword:
             "Não é uma chave 2FA válida. Cole a chave em base32 ou o link otpauth://."
+        case .attachmentTooLarge:
+            "O arquivo passa de 50 MB, o limite por anexo."
         }
     }
 }

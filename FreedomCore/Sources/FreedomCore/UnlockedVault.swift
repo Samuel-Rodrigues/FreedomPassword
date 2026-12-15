@@ -5,7 +5,7 @@ import Foundation
 /// Drop the value to lock: `SymmetricKey` zeroes its storage when released.
 public struct UnlockedVault: Sendable {
     public let header: VaultHeader
-    private let vaultKey: SymmetricKey
+    let vaultKey: SymmetricKey
 
     private init(header: VaultHeader, vaultKey: SymmetricKey) {
         self.header = header
