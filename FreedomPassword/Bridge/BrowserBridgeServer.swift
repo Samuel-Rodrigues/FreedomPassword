@@ -192,8 +192,19 @@ enum BrowserHostRegistration {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    /// Debug copies run from `build/` and would point the browsers at themselves (and open themselves for the
+    /// extension instead of the installed app): they touch the browser registration only with
+    /// `-debugRegisterBrowserHost YES`.
+    private static var mayRegister: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "debugRegisterBrowserHost")
+        #else
+        true
+        #endif
+    }
+
     static func register() {
-        guard let data = try? manifest() else { return }
+        guard mayRegister, let data = try? manifest() else { return }
         for browser in installedBrowsers {
             let folder = browser.appending(path: "NativeMessagingHosts", directoryHint: .isDirectory)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -202,6 +213,7 @@ enum BrowserHostRegistration {
     }
 
     static func unregister() {
+        guard mayRegister else { return }
         for browser in installedBrowsers {
             try? FileManager.default.removeItem(
                 at: browser.appending(path: "NativeMessagingHosts/\(BrowserBridge.hostName).json"))

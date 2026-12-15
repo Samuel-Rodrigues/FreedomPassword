@@ -145,7 +145,18 @@ struct CloudIntegrationTests {
         }
         #expect(try await b.attachmentData(ref) == original)
 
+        // Items written while A's sync was off (another build of the app, which syncs with the other iCloud
+        // environment, imported them into the same vault): a later start sends them anyway.
         syncA.stop()
+        let imported = (1...3).map { VaultItem.login("Importado \($0)") }
+        try a.addImported(imported)
+        let restartedA = CloudSync(session: a, directory: locationA.directory, testPrefix: prefix)
+        restartedA.start()
+        #expect(await converge([restartedA, syncB], seconds: 90) {
+            imported.allSatisfy { b.item(id: $0.id) != nil }
+        })
+
+        restartedA.stop()
         syncB.stop()
         await Self.deleteTestZones()
     }

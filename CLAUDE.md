@@ -262,6 +262,16 @@ scripts/instalar.sh --abrir
   Importar do 1Password traz os arquivos de `files/<documentId>__<nome>` (`OnePasswordFile.fileEntries/fileData`).
 - Demo (Debug): o item "Documentos" ganha dois anexos de exemplo.
 
+## Cópia de teste x app instalado (15/12/2026)
+- Incidente: o JSON do native messaging apontava para `build/…/Debug` (o Debug se registrava ao abrir, porque o ajuste
+  `chromeExtensionEnabled` é do bundle ID). O Chrome abria a cópia Debug, que usava o **cofre real** e o iCloud de
+  **desenvolvimento**: a importação do 1Password não chegou ao iPhone. Correções: Debug sem argumentos usa
+  `~/Library/Application Support/Freedom Password (Debug)/`; Debug só mexe no registro dos navegadores com
+  `-debugRegisterBrowserHost YES`; `CloudSync.start` enfileira itens sem `systemFields` (nunca confirmados pelo iCloud
+  daquele ambiente).
+- Depois de compilar, tire as cópias de `build/` do Launch Services (`lsregister -u <app>`), senão o Spotlight e o
+  `open -b` podem abrir a cópia de teste. Um `default.profraw` dentro do `.app` impede a assinatura: apague.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

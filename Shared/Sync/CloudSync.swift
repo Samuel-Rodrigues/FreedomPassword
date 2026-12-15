@@ -101,6 +101,8 @@ final class CloudSync: CKSyncEngineDelegate {
             // First sync of this vault on this Mac: create the zone (no-op if it exists) and send everything.
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
             enqueueEverything()
+        } else {
+            enqueueUnacknowledged()
         }
         session.onLocalChange = { [weak self] change in self?.enqueue(change) }
         let attachments = AttachmentCloud(session: session, vaultID: vaultID, directory: directory, testPrefix: testPrefix)
@@ -230,6 +232,17 @@ final class CloudSync: CKSyncEngineDelegate {
         var changes: [CKSyncEngine.PendingRecordZoneChange] = [.saveRecord(CloudRecords.headerRecordID(zoneID: zoneID))]
         changes += session.encryptedItemIDs.map { .saveRecord(CloudRecords.recordID(for: $0, zoneID: zoneID)) }
         engine.state.add(pendingRecordZoneChanges: changes)
+    }
+
+    /// Items iCloud never acknowledged in this environment: written while this engine was not running (by another
+    /// build of the app, which syncs with the other iCloud environment, or before a crash). Sent now; if the server
+    /// already has one, the conflict path merges them.
+    private func enqueueUnacknowledged() {
+        guard let engine, let zoneID else { return }
+        let unsent = session.encryptedItemIDs.filter { file.systemFields[$0.uuidString] == nil }
+        guard !unsent.isEmpty else { return }
+        Log.sync.info("Queuing \(unsent.count) items iCloud has not acknowledged")
+        engine.state.add(pendingRecordZoneChanges: unsent.map { .saveRecord(CloudRecords.recordID(for: $0, zoneID: zoneID)) })
     }
 
     private func hasPendingSave(_ recordID: CKRecord.ID) -> Bool {

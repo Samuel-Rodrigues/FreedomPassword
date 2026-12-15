@@ -190,7 +190,11 @@ final class AppModel {
         }
         // The demo uses a temporary vault: never copy the real one.
         if DemoVault.isOn { return .legacyMac }
-        #endif
+        // A Debug copy syncs with the iCloud development environment, so it never opens the real vault (what it
+        // changed there would not reach the other devices): it keeps a vault of its own.
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return VaultLocation(directory: support.appending(path: "Freedom Password (Debug)", directoryHint: .isDirectory))
+        #else
         let standard = VaultLocation.standard
         do {
             if try VaultMigration.copyIfNeeded(from: .legacyMac, to: standard) == .copied {
@@ -202,5 +206,6 @@ final class AppModel {
             return .legacyMac
         }
         return standard
+        #endif
     }
 }
