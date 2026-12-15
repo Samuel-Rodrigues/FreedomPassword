@@ -12,6 +12,10 @@ struct WatchtowerView: View {
                     ForEach(WatchtowerIssue.allCases, id: \.self) { issue in
                         NavigationLink(value: issue) { summaryRow(issue) }
                     }
+                } header: {
+                    if !session.groups.isEmpty {
+                        Text("Cofre: \(ScopePresentation(session.effectiveScope, session: session).title)")
+                    }
                 } footer: {
                     Text("A verificação de vazamentos consulta o Have I Been Pwned só quando você pede. Só os 5 primeiros caracteres do SHA-1 de cada senha saem do iPhone; a comparação é feita aqui.")
                 }
@@ -24,7 +28,7 @@ struct WatchtowerView: View {
     }
 
     private func summaryRow(_ issue: WatchtowerIssue) -> some View {
-        let count = ItemQuery.count(session.items, in: .watchtower(issue), findings: session.findings)
+        let count = ItemQuery.count(session.scopedItems, in: .watchtower(issue), findings: session.findings)
         let unchecked = issue == .breached && session.breaches == nil
         return HStack(spacing: Spacing.md) {
             Image(systemName: issue.symbolName).font(.title2)
@@ -51,7 +55,7 @@ private struct WatchtowerIssueView: View {
     @State private var error: String?
 
     private var items: [VaultItem] {
-        ItemQuery.results(session.items, selection: .watchtower(issue), search: "", order: .name, findings: session.findings)
+        ItemQuery.results(session.scopedItems, selection: .watchtower(issue), search: "", order: .name, findings: session.findings)
     }
 
     var body: some View {

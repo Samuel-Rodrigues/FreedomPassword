@@ -14,13 +14,15 @@ struct VaultListView: View {
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
 
     @State private var confirmEmptyTrash = false
+    @State private var groupEditor: GroupEditorRequest?
+    @State private var showGroupManager = false
 
     private var results: [VaultItem] {
         if filter == .trash {
             return ItemQuery.results(session.trashedItems, selection: .trash, search: search, order: .modified)
                 .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
         }
-        return ItemQuery.results(session.items, selection: filter, search: search, order: order, findings: session.findings)
+        return ItemQuery.results(session.scopedItems, selection: filter, search: search, order: order, findings: session.findings)
     }
 
     var body: some View {
@@ -39,7 +41,10 @@ struct VaultListView: View {
                     .listStyle(.insetGrouped)
                 }
             }
-            .navigationTitle(filter == .all ? "Cofre" : filter.title)
+            .navigationTitle(title)
+            // Inline: iOS draws the title with a ▾ and opens this menu (a large title has no menu).
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleMenu { scopeMenu }
             .searchable(text: $search, prompt: "Buscar")
             .toolbar { toolbar }
             .navigationDestination(for: UUID.self) { id in
@@ -67,7 +72,42 @@ struct VaultListView: View {
                 Button("OK") {}
             } message: { Text(errorMessage ?? "") }
             .copyToast()
+            .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
+            .sheet(isPresented: $showGroupManager) { GroupManagerView() }
         }
+    }
+
+    /// "Trabalho", or "Trabalho · Logins" with a filter; "Itens apagados" shows every cofre.
+    private var title: String {
+        if filter == .trash { return filter.title }
+        let scope = session.groups.isEmpty ? "Cofre" : ScopePresentation(session.effectiveScope, session: session).title
+        return filter == .all ? scope : "\(scope) · \(filter.title)"
+    }
+
+    /// Tap on the title: choose the cofre (docs/DESIGN.md §19.2).
+    @ViewBuilder
+    private var scopeMenu: some View {
+        @Bindable var session = session
+        let known = Set(session.groups.map(\.id))
+        Picker("Cofre", selection: $session.scope) {
+            scopeLabel(.all, known: known).tag(VaultScope.all)
+            ForEach(session.groups) { group in scopeLabel(.group(group.id), known: known).tag(VaultScope.group(group.id)) }
+            if !session.groups.isEmpty && session.items.contains(where: { VaultScope.ungrouped.includes($0, knownGroups: known) }) {
+                scopeLabel(.ungrouped, known: known).tag(VaultScope.ungrouped)
+            }
+        }
+        Section {
+            Button { groupEditor = .new } label: { Label("Novo cofre", systemImage: "plus") }
+            if !session.groups.isEmpty {
+                Button { showGroupManager = true } label: { Label("Gerenciar cofres", systemImage: "gearshape") }
+            }
+        }
+    }
+
+    private func scopeLabel(_ scope: VaultScope, known: Set<UUID>) -> some View {
+        let look = ScopePresentation(scope, session: session)
+        let count = session.items.count { scope.includes($0, knownGroups: known) }
+        return Label("\(look.title) (\(count))", systemImage: look.systemName)
     }
 
     @ToolbarContentBuilder
@@ -83,7 +123,7 @@ struct VaultListView: View {
                 Picker("Mostrar", selection: $filter) {
                     Label("Todos", systemImage: "square.stack").tag(SidebarSelection.all)
                     Label("Favoritos", systemImage: "star").tag(SidebarSelection.favorites)
-                    ForEach(ItemKind.allCases, id: \.self) { kind in
+                    ForEach(ItemKind.itemKinds, id: \.self) { kind in
                         Label(kind.pluralName, systemImage: kind.symbolName).tag(SidebarSelection.kind(kind))
                     }
                     Label("Itens apagados (\(session.trashedItems.count))", systemImage: "trash").tag(SidebarSelection.trash)
@@ -97,7 +137,7 @@ struct VaultListView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                ForEach(ItemKind.allCases, id: \.self) { kind in
+                ForEach(ItemKind.itemKinds, id: \.self) { kind in
                     Button { editor = .new(kind) } label: { Label(kind.newItemTitle, systemImage: kind.symbolName) }
                 }
             } label: {
@@ -196,6 +236,19 @@ struct VaultListView: View {
         Button { toggleFavorite(item) } label: {
             Label(item.isFavorite ? "Desfavoritar" : "Favoritar", systemImage: item.isFavorite ? "star.slash" : "star")
         }
+        if !session.groups.isEmpty {
+            Menu {
+                ForEach(session.groups) { group in
+                    Button { move(item, to: group.id) } label: {
+                        Label(group.title, systemImage: GroupSymbol(stored: group.vaultGroup?.symbol ?? "").systemName)
+                    }
+                    .disabled(item.groupID == group.id)
+                }
+                Button { move(item, to: nil) } label: { Label("Sem cofre", systemImage: "tray") }
+            } label: {
+                Label("Mover para o cofre", systemImage: "square.stack")
+            }
+        }
         Button(role: .destructive) { moveToTrash(item) } label: { Label("Apagar", systemImage: "trash") }
     }
 
@@ -204,6 +257,10 @@ struct VaultListView: View {
         model.confirmationGate.perform(for: item, reason: "copiar a senha de “\(item.title)”") {
             model.copy(login.password, message: "Senha copiada", isSecret: true)
         }
+    }
+
+    private func move(_ item: VaultItem, to groupID: UUID?) {
+        do { try session.moveItems([item.id], toGroup: groupID) } catch { errorMessage = error.localizedDescription }
     }
 
     private func toggleFavorite(_ item: VaultItem) {

@@ -5,6 +5,7 @@ import SwiftUI
 /// New or existing item in a sheet (docs/DESIGN.md §12.3).
 struct ItemEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(VaultSession.self) private var session
     private let original: VaultItem?
     private let onSave: (VaultItem) throws -> Void
     @State private var draft: ItemDraft
@@ -34,12 +35,14 @@ struct ItemEditorView: View {
                     TextField("Título", text: $draft.title)
                         .onSubmit { titleTouched = true }
                     if titleTouched && draft.trimmedTitle.isEmpty { InlineError(message: "Dê um título ao item para salvar.") }
+                    if !session.groups.isEmpty { GroupPicker(selection: $draft.groupID) }
                 }
                 switch draft.kind {
                 case .login: loginFields
                 case .secureNote:
                     Section("Nota") { TextEditor(text: $draft.notes).frame(minHeight: 200) }
                 case .card: cardFields
+                case .vaultGroup: EmptyView()
                 }
                 Section {
                     Toggle("Item sensível", isOn: $draft.requiresConfirmation)
@@ -48,6 +51,9 @@ struct ItemEditorView: View {
                     Text("Pede \(Biometry.name) antes de mostrar, copiar ou editar os segredos deste item.")
                 }
                 if let saveError { Section { InlineError(message: saveError) } }
+            }
+            .onAppear {
+                if original == nil, draft.groupID == nil { draft.groupID = session.groupForNewItems }
             }
             .navigationTitle(original == nil ? draft.kind.newItemTitle : "Editar")
             .navigationBarTitleDisplayMode(.inline)

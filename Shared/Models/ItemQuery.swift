@@ -137,6 +137,7 @@ nonisolated enum ItemQuery {
         case .login(let login): [login.title, login.username] + login.urls
         case .secureNote(let note): [note.title]
         case .card(let card): [card.title, card.cardholderName]
+        case .vaultGroup(let group): [group.name]
         }
     }
 }

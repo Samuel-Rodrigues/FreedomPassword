@@ -507,3 +507,40 @@ onde aconteceu, miniaturas pequenas, confirmação antes de apagar.
    os anexos." Deslizar apaga (com confirmação).
 4. **Ver anexo (iPhone, tela cheia):** "Fechar", nome, "Compartilhar"; pinça para ampliar; aviso de que compartilhar cria
    uma cópia sem criptografia.
+
+## 19. Cofres (grupos de itens, 0.10)
+
+Prévia: quadro "Freedom Password — layouts", linha "Cofres" (4 telas). Skill UI UX Pro Max: nunca só cor (todo cofre tem
+ícone + nome, além da cor), confirmação antes de apagar com o nome e o que acontece com os itens, alvos de 44 pt no
+iPhone, `List` + `navigationDestination` (stack SwiftUI), rótulos visíveis no editor.
+
+### 19.1 Como funciona
+- **Um só cofre do iCloud.** Os "Cofres" são grupos dentro dele: mesma senha mestra, mesma Chave Secreta, mesma zona
+  do iCloud. Cada cofre é um registro criptografado como os itens (tipo de conteúdo novo `vaultGroup`: nome, cor,
+  ícone); o item ganha `groupID` (campo opcional, dentro do item criptografado). Nada de esquema novo no CloudKit.
+- **Escolher o cofre** muda o escopo do app inteiro: lista, contagens da sidebar, Favoritos, tipos, Vigilância e busca
+  mostram só aquele cofre. **"Todos os cofres"** mostra tudo, sem filtro. "Sem cofre" aparece só se houver itens sem
+  cofre. A escolha é lembrada entre aberturas.
+- **Item novo** entra no cofre escolhido (em "Todos os cofres", fica sem cofre até você escolher). O editor tem o campo
+  "Cofre".
+- **Mover:** campo "Cofre" no editor; etiqueta do cofre no detalhe (clique = "Mover para"); menu de contexto "Mover para o
+  cofre"; no Mac, vários itens selecionados (⌘/⇧ clique) → "Mover N itens para o cofre"; "Mover os itens sem cofre…" em
+  Gerenciar cofres.
+- **Importar do 1Password:** "Separar em cofres como no 1Password" cria um cofre por cofre do 1Password e põe cada item
+  nele. Reimportar o mesmo `.1pux` separa também os itens que já tinham sido importados sem cofre.
+- **Apagar um cofre** pergunta o que fazer com os itens: mover para outro cofre, deixar sem cofre, ou apagar junto
+  (vão para Itens apagados, 30 dias).
+- Preenchimento automático, extensão do Chrome e passkeys continuam vendo **todos** os itens.
+- Aparelhos com versão antiga não enxergam os cofres; editar um item numa versão antiga tira o item do cofre. Atualize
+  Mac e iPhone juntos.
+
+### 19.2 Telas
+1. **Mac — escolher o cofre:** no topo da sidebar, botão com ícone, cor e nome do cofre atual e ▾; o menu lista "Todos
+   os cofres", cada cofre com contagem, "Sem cofre", "Novo cofre…" e "Gerenciar cofres…". O subtítulo da lista diz o
+   cofre. O detalhe mostra o cofre do item numa etiqueta (clique = mover).
+2. **Mac — novo/editar cofre (sheet 480 pt):** prévia ao vivo, Nome, Cor (8, cada uma com nome para o VoiceOver), Ícone
+   (16 SF Symbols), "Criar cofre"/"Salvar". Gerenciar cofres = lista com editar, apagar e arrastar para ordenar.
+3. **iPhone — escolher o cofre:** o título da aba Cofre (pequeno, com ▾: o menu de título do iOS não abre num título
+   grande) abre o mesmo menu. O filtro por tipo continua no botão de filtro; o título fica "Trabalho · Logins".
+4. **iPhone — gerenciar cofres:** lista (tocar edita, deslizar apaga), "Novo cofre", seção "Sem cofre" com "Mover os N
+   itens sem cofre…", e a folha de apagar com as três escolhas.

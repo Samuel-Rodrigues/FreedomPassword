@@ -8,7 +8,10 @@ struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboard
 
     @State private var sidebar: SidebarSelection? = .all
-    @State private var selectedID: VaultItem.ID?
+    /// ⌘/⇧ click selects several items (to move them to a cofre); the detail shows one item at a time.
+    @State private var selection: Set<VaultItem.ID> = []
+    @State private var groupEditor: GroupEditorRequest?
+    @State private var showGroupManager = false
     @State private var search = ""
     @State private var isSearchFocused = false
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
@@ -23,19 +26,25 @@ struct MainView: View {
             return ItemQuery.results(session.trashedItems, selection: .trash, search: search, order: .modified)
                 .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
         }
-        return ItemQuery.results(session.items, selection: sidebar ?? .all, search: search, order: order, findings: session.findings)
+        return ItemQuery.results(session.scopedItems, selection: sidebar ?? .all, search: search, order: order,
+                                 findings: session.findings)
     }
 
+    private var selectedID: VaultItem.ID? { selection.count == 1 ? selection.first : nil }
     private var selectedItem: VaultItem? { session.item(id: selectedID) }
+
+    private func select(_ id: VaultItem.ID?) {
+        selection = id.map { [$0] } ?? []
+    }
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(selection: $sidebar)
+            SidebarView(selection: $sidebar, groupEditor: $groupEditor, showGroupManager: $showGroupManager)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 280)
         } content: {
             ItemListView(
                 items: results,
-                selection: $selectedID,
+                selection: $selection,
                 sidebar: sidebar ?? .all,
                 search: search,
                 order: $order,
@@ -53,6 +62,8 @@ struct MainView: View {
                     }
                 } else if let item = selectedItem {
                     ItemDetailView(item: item, handler: handler)
+                } else if selection.count > 1 {
+                    MultipleSelectionView(ids: Array(selection)) { selection = [] }
                 } else {
                     ContentUnavailableView(
                         "Nenhum item selecionado", systemImage: "lock.shield",
@@ -66,7 +77,7 @@ struct MainView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    ForEach(ItemKind.allCases, id: \.self) { kind in
+                    ForEach(ItemKind.itemKinds, id: \.self) { kind in
                         Button {
                             editor = .new(kind)
                         } label: {
@@ -82,7 +93,7 @@ struct MainView: View {
         .sheet(item: $editor) { request in
             ItemEditorView(request: request) { item in
                 try session.save(item)
-                selectedID = item.id
+                select(item.id)
             }
         }
         .confirmationDialog(
@@ -117,7 +128,7 @@ struct MainView: View {
         ) {
             Button("Apagar \(session.trashedItems.count) \(session.trashedItems.count == 1 ? "item" : "itens") de vez", role: .destructive) {
                 perform { try session.emptyTrash() }
-                selectedID = nil
+                select(nil)
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
@@ -134,16 +145,15 @@ struct MainView: View {
             // Screenshots: `-debugSelectItem <title>` selects that item (after the demo vault fills in).
             if let title = UserDefaults.standard.string(forKey: "debugSelectItem") {
                 try? await Task.sleep(for: .seconds(1))
-                selectedID = session.items.first { $0.title == title }?.id
+                select(session.items.first { $0.title == title }?.id)
             }
             #endif
         }
-        .onChange(of: sidebar) { _, _ in
-            if let selectedID, !results.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
-        }
-        .onChange(of: session.allItems) { _, _ in
-            if let selectedID, !results.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
-        }
+        .onChange(of: sidebar) { _, _ in dropHiddenSelection() }
+        .onChange(of: session.allItems) { _, _ in dropHiddenSelection() }
+        .onChange(of: session.scope) { _, _ in dropHiddenSelection() }
+        .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
+        .sheet(isPresented: $showGroupManager) { GroupManagerView() }
     }
 
     // MARK: - Actions
@@ -187,7 +197,12 @@ struct MainView: View {
                     }
                 }
             },
-            guarded: { item, reason, action in gate.perform(for: item, reason: reason, action) }
+            guarded: { item, reason, action in gate.perform(for: item, reason: reason, action) },
+            moveToGroup: { item, groupID in
+                // A right click on one of several selected items moves them all.
+                let ids = selection.contains(item.id) ? Array(selection) : [item.id]
+                perform { try session.moveItems(ids, toGroup: groupID) }
+            }
         )
     }
 
@@ -222,12 +237,18 @@ struct MainView: View {
 
     private func moveToTrash(_ item: VaultItem) {
         perform { try session.moveToTrash(id: item.id) }
-        if selectedID == item.id { selectedID = nil }
+        selection.remove(item.id)
     }
 
     private func deletePermanently(_ item: VaultItem) {
         perform { try session.deletePermanently(id: item.id) }
-        if selectedID == item.id { selectedID = nil }
+        selection.remove(item.id)
+    }
+
+    /// Items no longer in the list (other filter, other cofre, deleted) leave the selection.
+    private func dropHiddenSelection() {
+        let visible = Set(results.map(\.id))
+        if !selection.isSubset(of: visible) { selection.formIntersection(visible) }
     }
 
     private func perform(_ action: () throws -> Void) {
@@ -257,6 +278,8 @@ struct ItemHandler {
     var copyOneTimeCode: (VaultItem) -> Void
     /// Runs the action, after Touch ID / Mac password if the item is sensitive. (item, reason, action)
     var guarded: (VaultItem, String, @escaping @MainActor () -> Void) -> Void
+    /// To a cofre (nil = "Sem cofre"); the whole selection when the item is part of it.
+    var moveToGroup: (VaultItem, UUID?) -> Void
 }
 
 enum EditorRequest: Identifiable {

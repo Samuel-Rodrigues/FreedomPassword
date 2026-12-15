@@ -4,6 +4,11 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable {
     case login
     case secureNote
     case card
+    /// A "Cofre": a named group of items (0.10). Stored and synced like an item, but never listed as one.
+    case vaultGroup
+
+    /// The kinds people create and list (everything but `vaultGroup`).
+    public static let itemKinds: [ItemKind] = [.login, .secureNote, .card]
 }
 
 public struct LoginItem: Codable, Sendable, Equatable {
@@ -136,17 +141,46 @@ public struct CardItem: Codable, Sendable, Equatable {
     }
 }
 
+/// A "Cofre" (0.10): a named group inside the one vault. Items point to it with `VaultItem.groupID`. Its name,
+/// color and symbol are encrypted like any item; the app maps `color` and `symbol` to its own palette.
+public struct VaultGroup: Codable, Sendable, Equatable {
+    public var name: String
+    public var color: String
+    public var symbol: String
+    /// Position in menus; ties are sorted by name.
+    public var order: Int
+
+    public init(name: String, color: String = "blue", symbol: String = "person", order: Int = 0) {
+        self.name = name
+        self.color = color
+        self.symbol = symbol
+        self.order = order
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, color, symbol, order }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        color = try container.decodeIfPresent(String.self, forKey: .color) ?? "blue"
+        symbol = try container.decodeIfPresent(String.self, forKey: .symbol) ?? "person"
+        order = try container.decodeIfPresent(Int.self, forKey: .order) ?? 0
+    }
+}
+
 /// The type-specific part of an item, encoded as `{"type": "...", "data": {...}}`.
 public enum ItemContent: Codable, Sendable, Equatable {
     case login(LoginItem)
     case secureNote(SecureNote)
     case card(CardItem)
+    case vaultGroup(VaultGroup)
 
     public var kind: ItemKind {
         switch self {
         case .login: .login
         case .secureNote: .secureNote
         case .card: .card
+        case .vaultGroup: .vaultGroup
         }
     }
 
@@ -155,6 +189,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .login(let item): item.title
         case .secureNote(let item): item.title
         case .card(let item): item.title
+        case .vaultGroup(let group): group.name
         }
     }
 
@@ -169,6 +204,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .login: self = .login(try container.decode(LoginItem.self, forKey: .data))
         case .secureNote: self = .secureNote(try container.decode(SecureNote.self, forKey: .data))
         case .card: self = .card(try container.decode(CardItem.self, forKey: .data))
+        case .vaultGroup: self = .vaultGroup(try container.decode(VaultGroup.self, forKey: .data))
         }
     }
 
@@ -179,6 +215,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .login(let item): try container.encode(item, forKey: .data)
         case .secureNote(let item): try container.encode(item, forKey: .data)
         case .card(let item): try container.encode(item, forKey: .data)
+        case .vaultGroup(let group): try container.encode(group, forKey: .data)
         }
     }
 }
@@ -195,6 +232,8 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var deletedAt: Date?
     /// Files attached to the item (0.9). Only their description lives here; the encrypted files are stored apart.
     public var attachments: [AttachmentRef]
+    /// The "Cofre" this item belongs to (0.10); nil = "Sem cofre". Always nil for a `vaultGroup` itself.
+    public var groupID: UUID?
     public var content: ItemContent
 
     public init(
@@ -208,15 +247,17 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         self.requiresConfirmation = requiresConfirmation
         self.deletedAt = nil
         self.attachments = []
+        self.groupID = nil
         self.content = content
     }
 
     public var title: String { content.title }
     public var isInTrash: Bool { deletedAt != nil }
     public var kind: ItemKind { content.kind }
+    public var isVaultGroup: Bool { kind == .vaultGroup }
 
     private enum CodingKeys: String, CodingKey {
-        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, content
+        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, groupID, content
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -228,10 +269,12 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         try container.encode(requiresConfirmation, forKey: .requiresConfirmation)
         try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
         if !attachments.isEmpty { try container.encode(attachments, forKey: .attachments) }
+        try container.encodeIfPresent(groupID, forKey: .groupID)
         try container.encode(content, forKey: .content)
     }
 
-    /// `requiresConfirmation` came in 0.4.1, `deletedAt` in 0.6, `attachments` in 0.9: older items decode without them.
+    /// `requiresConfirmation` came in 0.4.1, `deletedAt` in 0.6, `attachments` in 0.9, `groupID` in 0.10: older items
+    /// decode without them.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -241,6 +284,7 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         requiresConfirmation = try container.decodeIfPresent(Bool.self, forKey: .requiresConfirmation) ?? false
         deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
         attachments = try container.decodeIfPresent([AttachmentRef].self, forKey: .attachments) ?? []
+        groupID = try container.decodeIfPresent(UUID.self, forKey: .groupID)
         content = try container.decode(ItemContent.self, forKey: .content)
     }
 }

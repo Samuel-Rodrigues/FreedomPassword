@@ -272,6 +272,24 @@ scripts/instalar.sh --abrir
 - Depois de compilar, tire as cópias de `build/` do Launch Services (`lsregister -u <app>`), senão o Spotlight e o
   `open -b` podem abrir a cópia de teste. Um `default.profraw` dentro do `.app` impede a assinatura: apague.
 
+## Cofres (0.10)
+- Um "Cofre" é um grupo dentro do único cofre do iCloud: um `VaultItem` com conteúdo `.vaultGroup(VaultGroup)` (nome,
+  `color` e `symbol` por chave, `order`), selado e sincronizado como qualquer item (sem esquema novo no CloudKit). O item
+  aponta para ele com `VaultItem.groupID` (decodeIfPresent; nil = "Sem cofre"; grupo apagado/inexistente = sem cofre).
+  `ItemKind.itemKinds` são os tipos de verdade: use-o em menus, nunca `ItemKind.allCases`.
+- `VaultSession`: `items` (todos os cofres, sem grupos: Vigilância, AutoFill, Chrome), `scopedItems` (o escopo escolhido:
+  listas, contagens, busca), `groups`, `scope`/`effectiveScope` (`VaultScope`, guardado em `SettingsKey.vaultScope`),
+  `createGroup`/`updateGroup`/`reorderGroups`/`moveItems`/`deleteGroup` (o grupo vai para a lixeira, oculto em
+  `trashedItems`; `emptyTrash` leva junto) e `organize(byGroupName:)` (importação do 1Password). `saveAll` grava muitos
+  itens com uma escrita só (atribui `allItems` uma vez: cada mudança refaz a Vigilância).
+- Paleta e ícones dos cofres: `Shared/Models/VaultGroups.swift` (`GroupColor`, `GroupSymbol`, `ScopePresentation`,
+  `GroupBadge`, `GroupPicker`). Mac: `FreedomPassword/Views/Main/GroupViews.swift` (seletor no topo da sidebar, editor,
+  gerenciar, apagar, seleção múltipla). iPhone: `FreedomPasswordiOS/Views/Vault/GroupViews.swift`; o menu fica no título
+  **inline** (`toolbarTitleMenu` não abre em título grande).
+- Versões antigas recusam o registro do grupo (tipo desconhecido) e o descartam: `SyncStateFile.fullFetchLevel` faz a 0.10
+  reler a zona inteira uma vez, para trazer os grupos que uma 0.9 do mesmo aparelho pulou.
+- Demo: `-debugDemoVault YES` cria "Pessoal" e "Trabalho"; `-debugScope Trabalho` abre com esse cofre escolhido.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

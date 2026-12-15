@@ -100,6 +100,19 @@ struct OnePasswordImportTests {
         #expect(!fresh.contains { $0.kind == .login })
     }
 
+    @Test func remembersEachItemsVault() throws {
+        let result = try parse()
+        #expect(result.vaultNameByItem.count == result.items.count)
+        #expect(Set(result.vaultNameByItem.values) == ["Pessoal"])
+        // An item imported earlier (other ID, same login) is matched to its 1Password vault.
+        let earlier = VaultItem(content: .login(LoginItem(
+            title: "Banco", username: "ana@exemplo.com", password: "Senha-Atual-1",
+            urls: ["https://banco.com/entrar", "https://app.banco.com"])))
+        let unrelated = VaultItem(content: .login(LoginItem(title: "Outro", username: "x", password: "y")))
+        let names = OnePasswordImport.vaultNamesOfExisting([earlier, unrelated], in: result)
+        #expect(names == [earlier.id: "Pessoal"])
+    }
+
     @Test func rejectsOtherFiles() {
         #expect(throws: OnePasswordImport.ImportError.notA1PasswordExport) {
             try OnePasswordImport.parse(exportData: Data("{\"x\":1}".utf8))

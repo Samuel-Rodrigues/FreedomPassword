@@ -17,14 +17,18 @@ nonisolated struct ItemDraft: Equatable {
     var expirationYear: Int?
     var securityCode = ""
     var pin = ""
+    /// The "Cofre" (nil = "Sem cofre").
+    var groupID: UUID?
 
-    init(kind: ItemKind) {
+    init(kind: ItemKind, groupID: UUID? = nil) {
         self.kind = kind
+        self.groupID = groupID
     }
 
     init(item: VaultItem) {
         kind = item.kind
         requiresConfirmation = item.requiresConfirmation
+        groupID = item.groupID
         switch item.content {
         case .login(let login):
             title = login.title
@@ -45,6 +49,8 @@ nonisolated struct ItemDraft: Equatable {
             securityCode = card.securityCode
             pin = card.pin
             notes = card.notes
+        case .vaultGroup(let group):
+            title = group.name
         }
     }
 
@@ -77,12 +83,19 @@ nonisolated struct ItemDraft: Equatable {
                 number: ItemFormatting.cardDigits(cardNumber), expirationMonth: expirationMonth,
                 expirationYear: expirationYear, securityCode: securityCode.trimmingCharacters(in: .whitespaces),
                 pin: pin.trimmingCharacters(in: .whitespaces), notes: notes))
+        case .vaultGroup:
+            // Groups have their own editor; this keeps the switch complete.
+            return .vaultGroup(VaultGroup(name: trimmedTitle))
         }
     }
 
     /// Keeps ID, creation date and favorite flag of the original.
     func item(from original: VaultItem?) -> VaultItem {
-        guard var item = original else { return VaultItem(content: content, requiresConfirmation: requiresConfirmation) }
+        guard var item = original else {
+            var created = VaultItem(content: content, requiresConfirmation: requiresConfirmation)
+            created.groupID = groupID
+            return created
+        }
         var newContent = content
         // The editor has no passkey fields: keep the ones the item has.
         if case .login(let old) = item.content, case .login(var edited) = newContent {
@@ -91,6 +104,7 @@ nonisolated struct ItemDraft: Equatable {
         }
         item.content = newContent
         item.requiresConfirmation = requiresConfirmation
+        item.groupID = groupID
         return item
     }
 }

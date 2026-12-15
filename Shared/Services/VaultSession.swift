@@ -39,11 +39,33 @@ final class VaultSession {
     private(set) var allItems: [VaultItem] = [] {
         didSet { watchtower = Watchtower.analyze(items) }
     }
-    /// Live items: what lists, search, Watchtower and AutoFill see.
-    var items: [VaultItem] { allItems.filter { !$0.isInTrash } }
-    /// "Itens apagados", most recently deleted first.
+    /// Live items of every "Cofre": what Watchtower, AutoFill and the Chrome extension see. Never the groups.
+    var items: [VaultItem] { allItems.filter { !$0.isInTrash && !$0.isVaultGroup } }
+    /// Live items of the chosen `scope`: what lists, search and sidebar counts show.
+    var scopedItems: [VaultItem] {
+        let known = Set(groups.map(\.id))
+        return items.filter { effectiveScope.includes($0, knownGroups: known) }
+    }
+    /// "Itens apagados", most recently deleted first (trashed groups are not listed).
     var trashedItems: [VaultItem] {
-        allItems.filter(\.isInTrash).sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        allItems.filter { $0.isInTrash && !$0.isVaultGroup }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+    /// The live "Cofres", in menu order.
+    var groups: [VaultItem] {
+        allItems.filter { $0.isVaultGroup && !$0.isInTrash }.sorted { first, second in
+            let a = first.vaultGroup?.order ?? 0, b = second.vaultGroup?.order ?? 0
+            return a == b ? first.title.localizedStandardCompare(second.title) == .orderedAscending : a < b
+        }
+    }
+    /// Which "Cofre" the lists show; remembered between launches. A scope whose group is gone shows everything.
+    var scope: VaultScope = .all {
+        didSet { defaults.set(scope.storedValue, forKey: SettingsKey.vaultScope) }
+    }
+    /// The scope in effect: `scope`, unless its group no longer exists.
+    var effectiveScope: VaultScope {
+        if case .group(let id) = scope, !groups.contains(where: { $0.id == id }) { return .all }
+        return scope
     }
     /// Weak and reused passwords among `items`.
     private(set) var watchtower = Watchtower.Report()
@@ -100,6 +122,7 @@ final class VaultSession {
         self.breachFetcher = breachFetcher
         self.iterations = iterations
         self.defaults = defaults
+        self.scope = VaultScope(storedValue: defaults.string(forKey: SettingsKey.vaultScope))
     }
 
     var findings: WatchtowerFindings { WatchtowerFindings(report: watchtower, breaches: breaches) }
@@ -314,7 +337,7 @@ final class VaultSession {
 
     /// Deletes every trashed item for good (here and in iCloud).
     func emptyTrash() throws {
-        for item in trashedItems { try deletePermanently(id: item.id) }
+        for item in allItems where item.isInTrash { try deletePermanently(id: item.id) }
     }
 
     /// Deletes for good the trashed items whose 30 days are over. Run after sync starts, so the deletions go out.
@@ -541,6 +564,144 @@ final class VaultSession {
         guard var item = allItems.first(where: { $0.id == id }) else { return }
         item.isFavorite.toggle()
         try save(item, now: item.modifiedAt)
+    }
+
+    // MARK: - Cofres (groups)
+
+    /// Creates a "Cofre" at the end of the menu and returns it.
+    @discardableResult
+    func createGroup(name: String, color: String, symbol: String, now: Date = .now) throws -> VaultItem {
+        let order = (groups.compactMap { $0.vaultGroup?.order }.max() ?? -1) + 1
+        let group = VaultItem(content: .vaultGroup(VaultGroup(name: name, color: color, symbol: symbol, order: order)),
+                              createdAt: now)
+        try save(group, now: now)
+        return group
+    }
+
+    /// Saves name, color, symbol or order of a "Cofre".
+    func updateGroup(id: VaultItem.ID, _ change: (inout VaultGroup) -> Void, now: Date = .now) throws {
+        guard var item = allItems.first(where: { $0.id == id }), case .vaultGroup(var group) = item.content else { return }
+        change(&group)
+        item.content = .vaultGroup(group)
+        try save(item, now: now)
+    }
+
+    /// New menu order of the "Cofres" (the IDs in the order wanted). Only groups whose position changed are saved.
+    func reorderGroups(_ ids: [VaultItem.ID], now: Date = .now) throws {
+        var changed: [VaultItem] = []
+        for (position, id) in ids.enumerated() {
+            guard var item = allItems.first(where: { $0.id == id }), case .vaultGroup(var group) = item.content,
+                  group.order != position else { continue }
+            group.order = position
+            item.content = .vaultGroup(group)
+            changed.append(item)
+        }
+        try saveAll(changed, now: now)
+    }
+
+    /// Puts items in a "Cofre" (nil = "Sem cofre") with one write of the vault.
+    func moveItems(_ ids: [VaultItem.ID], toGroup groupID: VaultItem.ID?, now: Date = .now) throws {
+        let wanted = Set(ids)
+        let moved = allItems.filter { wanted.contains($0.id) && !$0.isVaultGroup && $0.groupID != groupID }.map { item in
+            var item = item
+            item.groupID = groupID
+            return item
+        }
+        try saveAll(moved, now: now)
+    }
+
+    /// What happens to the items of a "Cofre" that is deleted.
+    enum GroupDeletion: Equatable {
+        /// To another "Cofre", or to "Sem cofre" with nil.
+        case moveItems(to: VaultItem.ID?)
+        /// To "Itens apagados" with the group.
+        case trashItems
+    }
+
+    /// Deletes a "Cofre": the group goes to the trash (so a deletion synced from elsewhere can be undone like an
+    /// item's) and its items are moved or trashed, all in one write.
+    func deleteGroup(id: VaultItem.ID, items handling: GroupDeletion, now: Date = .now) throws {
+        guard var group = allItems.first(where: { $0.id == id && $0.isVaultGroup }) else { return }
+        var changed: [VaultItem] = []
+        for var item in allItems where !item.isVaultGroup && item.groupID == id {
+            switch handling {
+            case .moveItems(let target):
+                item.groupID = target
+            case .trashItems:
+                if item.deletedAt == nil { item.deletedAt = now }
+            }
+            changed.append(item)
+        }
+        group.deletedAt = now
+        changed.append(group)
+        try saveAll(changed, now: now)
+        if scope == .group(id) { scope = .all }
+    }
+
+    /// Puts items without a cofre into cofres by name (1Password import: one cofre per 1Password vault), creating
+    /// the cofres that do not exist yet (same name, case and accents ignored). Items already in a cofre stay put.
+    /// Returns how many items were moved.
+    @discardableResult
+    func organize(byGroupName names: [VaultItem.ID: String], now: Date = .now) throws -> Int {
+        let known = Set(groups.map(\.id))
+        let ungrouped = items.filter { VaultScope.ungrouped.includes($0, knownGroups: known) && names[$0.id] != nil }
+        guard !ungrouped.isEmpty else { return 0 }
+        func key(_ name: String) -> String { name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        var groupByName: [String: VaultItem.ID] = [:]
+        for group in groups { groupByName[key(group.title)] = groupByName[key(group.title)] ?? group.id }
+        var palette = ["blue", "orange", "green", "purple", "pink", "teal", "yellow", "gray"].makeIterator()
+        for name in Set(ungrouped.compactMap { names[$0.id] }).sorted() where groupByName[key(name)] == nil {
+            let symbol = key(name).contains("trabalho") || key(name).contains("work") ? "briefcase"
+                : key(name).contains("famil") ? "family" : "person"
+            groupByName[key(name)] = try createGroup(name: name, color: palette.next() ?? "blue", symbol: symbol, now: now).id
+        }
+        let moved = ungrouped.compactMap { item -> VaultItem? in
+            guard let name = names[item.id], let groupID = groupByName[key(name)] else { return nil }
+            var item = item
+            item.groupID = groupID
+            return item
+        }
+        try saveAll(moved, now: now)
+        return moved.count
+    }
+
+    /// The live "Cofre" an item is in (nil for "Sem cofre", or a group that no longer exists).
+    func group(of item: VaultItem) -> VaultItem? {
+        guard let groupID = item.groupID else { return nil }
+        return groups.first { $0.id == groupID }
+    }
+
+    /// Group for a new item: the chosen "Cofre", if any.
+    var groupForNewItems: VaultItem.ID? {
+        if case .group(let id) = effectiveScope { return id }
+        return nil
+    }
+
+    /// Saves many items with a single write of the vault (moving hundreds of items one by one would rewrite the
+    /// file hundreds of times). Same rules as `save`, except the password history (no password changes here).
+    func saveAll(_ changed: [VaultItem], now: Date = .now) throws {
+        guard !changed.isEmpty else { return }
+        guard let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        var saved: [VaultItem] = []
+        for var item in changed {
+            item.modifiedAt = now
+            let index = newFile.items.firstIndex { $0.id == item.id }
+            let record = try vault.seal(item, version: (index.map { newFile.items[$0].version } ?? 0) + 1)
+            if let index { newFile.items[index] = record } else { newFile.items.append(record) }
+            saved.append(item)
+        }
+        try write(newFile)
+        // One assignment: every change of `allItems` re-runs the Watchtower analysis.
+        var updated = allItems
+        for item in saved {
+            if let position = updated.firstIndex(where: { $0.id == item.id }) {
+                updated[position] = item
+            } else {
+                updated.append(item)
+            }
+        }
+        allItems = updated
+        for item in saved { onLocalChange?(.item(item.id)) }
     }
 
     func item(id: VaultItem.ID?) -> VaultItem? {

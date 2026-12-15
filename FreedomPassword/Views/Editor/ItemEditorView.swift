@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Sheet for a new or existing item (docs/DESIGN.md §7.4).
 struct ItemEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(VaultSession.self) private var session
 
     private let original: VaultItem?
     private let onSave: (VaultItem) throws -> Void
@@ -51,11 +52,15 @@ struct ItemEditorView: View {
                             InlineError(message: "Dê um título ao item para salvar.")
                         }
                     }
+                    if !session.groups.isEmpty {
+                        GroupPicker(selection: $draft.groupID)
+                    }
                 }
                 switch draft.kind {
                 case .login: loginFields
                 case .secureNote: noteFields
                 case .card: cardFields
+                case .vaultGroup: EmptyView()
                 }
                 Section {
                     Toggle("Item sensível", isOn: $draft.requiresConfirmation)
@@ -91,7 +96,10 @@ struct ItemEditorView: View {
         }
         .frame(width: 520)
         .frame(minHeight: draft.kind == .secureNote ? 420 : 520)
-        .onAppear { titleFocused = original == nil }
+        .onAppear {
+            titleFocused = original == nil
+            if original == nil, draft.groupID == nil { draft.groupID = session.groupForNewItems }
+        }
         .onChange(of: titleFocused) { old, _ in if old { titleTouched = true } }
     }
 
@@ -100,6 +108,7 @@ struct ItemEditorView: View {
         case .login: "Ex.: Banco, E-mail, Loja"
         case .secureNote: "Ex.: Wi-Fi de casa"
         case .card: "Ex.: Cartão de crédito"
+        case .vaultGroup: "Ex.: Trabalho"
         }
     }
 

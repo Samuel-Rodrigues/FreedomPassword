@@ -101,7 +101,44 @@ struct ItemDetailView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel(item.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos")
             }
+            if !session.groups.isEmpty && !item.isInTrash {
+                groupRow(item)
+            }
         }
+    }
+
+    /// "Cofre: Trabalho" — a menu that moves the item to another cofre (docs/DESIGN.md §19).
+    private func groupRow(_ item: VaultItem) -> some View {
+        let current = session.group(of: item)
+        let look = current?.vaultGroup.map(ScopePresentation.init) ?? ScopePresentation(.ungrouped, session: session)
+        return Menu {
+            Section("Mover para") {
+                ForEach(session.groups) { group in
+                    Button {
+                        move(item, to: group.id)
+                    } label: {
+                        Label(group.title, systemImage: GroupSymbol(stored: group.vaultGroup?.symbol ?? "").systemName)
+                    }
+                    .disabled(group.id == current?.id)
+                }
+                Button { move(item, to: nil) } label: { Label("Sem cofre", systemImage: "tray") }
+                    .disabled(current == nil)
+            }
+        } label: {
+            HStack(spacing: Spacing.md) {
+                GroupBadge(systemName: look.systemName, color: look.color, size: 28)
+                Text("Cofre").foregroundStyle(.primary)
+                Spacer()
+                Text(look.title).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+        }
+        .accessibilityLabel("Cofre: \(look.title). Mover para outro cofre")
+    }
+
+    private func move(_ item: VaultItem, to groupID: UUID?) {
+        do { try session.moveItems([item.id], toGroup: groupID) } catch { errorMessage = error.localizedDescription }
     }
 
     private func subtitle(_ item: VaultItem) -> String {
@@ -131,7 +168,7 @@ struct ItemDetailView: View {
                 }
                 if !card.securityCode.isEmpty { secretRow(item, "código de segurança", card.securityCode, message: "Código copiado") }
                 if !card.pin.isEmpty { secretRow(item, "PIN", card.pin, message: "PIN copiado") }
-            case .secureNote:
+            case .secureNote, .vaultGroup:
                 EmptyView()
             }
         }
@@ -228,6 +265,7 @@ struct ItemDetailView: View {
         case .login(let login): login.notes
         case .secureNote(let note): note.text
         case .card(let card): card.notes
+        case .vaultGroup: ""
         }
         if !text.isEmpty {
             Section(item.kind == .secureNote ? "Nota" : "Notas") {

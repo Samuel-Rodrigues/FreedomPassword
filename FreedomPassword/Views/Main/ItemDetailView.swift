@@ -36,7 +36,7 @@ struct ItemDetailView: View {
                     .font(.title2.weight(.semibold))
                     .textSelection(.enabled)
                 HStack(spacing: Spacing.sm) {
-                    Text(headerSubtitle).font(.callout).foregroundStyle(.secondary)
+                    Text(headerSubtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     if item.requiresConfirmation {
                         Label("Sensível", systemImage: "lock.fill")
                             .font(.caption)
@@ -44,6 +44,8 @@ struct ItemDetailView: View {
                             .help("Pede Touch ID ou a senha do Mac para mostrar, copiar e editar")
                     }
                 }
+                GroupPill(item: item)
+                    .padding(.top, 2)
             }
             Spacer()
             Button {
@@ -98,6 +100,8 @@ struct ItemDetailView: View {
             NotesSection(text: note.text, title: "nota", handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
         case .card(let card):
             NotesSection(text: card.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
+        case .vaultGroup:
+            EmptyView()
         }
     }
 
@@ -121,7 +125,7 @@ struct ItemDetailView: View {
             for url in login.urls where !url.isEmpty {
                 specs.append(FieldSpec(label: "site", value: url, copyMessage: "Site copiado", link: link(for: url)))
             }
-        case .secureNote:
+        case .secureNote, .vaultGroup:
             break
         case .card(let card):
             if !card.cardholderName.isEmpty {
@@ -498,5 +502,54 @@ private struct HistoryRow: View {
             .accessibilityLabel("Copiar senha antiga")
         }
         .padding(.vertical, Spacing.sm)
+    }
+}
+
+/// The item's "Cofre" as a small tag; a click opens "Mover para" with every cofre (docs/DESIGN.md §19).
+private struct GroupPill: View {
+    @Environment(VaultSession.self) private var session
+    let item: VaultItem
+    @State private var errorMessage: String?
+
+    var body: some View {
+        if !session.groups.isEmpty {
+            let current = session.group(of: item)
+            let look = current?.vaultGroup.map(ScopePresentation.init) ?? ScopePresentation(.ungrouped, session: session)
+            Menu {
+                Section("Mover para") {
+                    ForEach(session.groups) { group in
+                        Button {
+                            move(to: group.id)
+                        } label: {
+                            Label(group.title, systemImage: GroupSymbol(stored: group.vaultGroup?.symbol ?? "").systemName)
+                        }
+                        .disabled(group.id == current?.id)
+                    }
+                    Button("Sem cofre") { move(to: nil) }
+                        .disabled(current == nil)
+                }
+            } label: {
+                Label(look.title, systemImage: look.systemName)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(look.color)
+                    .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, Spacing.sm)
+                    .padding(.vertical, 2)
+                    .background(look.color.opacity(0.12), in: Capsule())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Cofre deste item. Clique para mover.")
+            .accessibilityLabel("Cofre: \(look.title). Mover para outro cofre")
+            .alert("Não foi possível mover", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK") {}
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+
+    private func move(to groupID: UUID?) {
+        do { try session.moveItems([item.id], toGroup: groupID) } catch { errorMessage = error.localizedDescription }
     }
 }

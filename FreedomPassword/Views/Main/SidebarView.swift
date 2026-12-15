@@ -4,15 +4,17 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(VaultSession.self) private var session
     @Binding var selection: SidebarSelection?
+    @Binding var groupEditor: GroupEditorRequest?
+    @Binding var showGroupManager: Bool
 
     var body: some View {
         List(selection: $selection) {
-            Section("Cofre") {
+            Section {
                 row(.all, title: "Todos", symbol: "square.stack")
                 row(.favorites, title: "Favoritos", symbol: "star")
             }
             Section("Tipos") {
-                ForEach(ItemKind.allCases, id: \.self) { kind in
+                ForEach(ItemKind.itemKinds, id: \.self) { kind in
                     row(.kind(kind), title: kind.pluralName, symbol: kind.symbolName)
                 }
             }
@@ -28,6 +30,11 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ScopeSwitcher(groupEditor: $groupEditor, showGroupManager: $showGroupManager)
+                .padding(.horizontal, Spacing.md)
+                .padding(.vertical, Spacing.sm)
+        }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SyncStatusButton()
@@ -46,7 +53,7 @@ struct SidebarView: View {
     }
 
     private func watchtowerRow(_ issue: WatchtowerIssue) -> some View {
-        let count = ItemQuery.count(session.items, in: .watchtower(issue), findings: session.findings)
+        let count = ItemQuery.count(session.scopedItems, in: .watchtower(issue), findings: session.findings)
         return Label(issue.title, systemImage: issue.symbolName)
             .badge(count)
             .tag(SidebarSelection.watchtower(issue))
@@ -55,7 +62,7 @@ struct SidebarView: View {
 
     private func row(_ value: SidebarSelection, title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .badge(ItemQuery.count(session.items, in: value))
+            .badge(ItemQuery.count(session.scopedItems, in: value))
             .tag(value)
     }
 }

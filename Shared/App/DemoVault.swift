@@ -46,6 +46,19 @@ enum DemoVault {
             try session.save(VaultItem(content: item.content, createdAt: date, isFavorite: item.isFavorite,
                                        requiresConfirmation: item.requiresConfirmation), now: date)
         }
+        // Sample "Cofres" (0.10): most items are personal, two are work, one has no cofre.
+        try session.save(VaultItem(content: .login(LoginItem(
+            title: "E-mail da empresa", username: "ana@empresa.example", password: "Tq7!mZ2#rLx9@wPe",
+            urls: ["https://mail.empresa.example"]))), now: now.addingTimeInterval(-7_200))
+        let personal = try session.createGroup(name: "Pessoal", color: "blue", symbol: "person")
+        let work = try session.createGroup(name: "Trabalho", color: "orange", symbol: "briefcase")
+        let byTitle = Dictionary(session.items.map { ($0.title, $0.id) }, uniquingKeysWith: { first, _ in first })
+        try session.moveItems(["E-mail da empresa", "Loja Online"].compactMap { byTitle[$0] }, toGroup: work.id)
+        try session.moveItems(["Banco Exemplo", "E-mail", "Streaming", "Documentos", "Cartão de crédito"]
+            .compactMap { byTitle[$0] }, toGroup: personal.id)
+        // Screenshots: `-debugScope Trabalho` opens with that cofre chosen.
+        let wanted = UserDefaults.standard.string(forKey: "debugScope")
+        session.scope = session.groups.first { $0.title == wanted }.map { .group($0.id) } ?? .all
         // Sample attachments on "Documentos" (screenshots of the attachments section).
         if let documents = session.items.first(where: { $0.title == "Documentos" }) {
             try await session.addAttachment(to: documents.id, fileName: "RG frente e verso.png", contentType: "public.png",

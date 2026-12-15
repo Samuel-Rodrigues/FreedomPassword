@@ -8,6 +8,7 @@ nonisolated extension ItemKind {
         case .login: "Login"
         case .secureNote: "Nota segura"
         case .card: "Cartão"
+        case .vaultGroup: "Cofre"
         }
     }
 
@@ -16,6 +17,7 @@ nonisolated extension ItemKind {
         case .login: "Logins"
         case .secureNote: "Notas seguras"
         case .card: "Cartões"
+        case .vaultGroup: "Cofres"
         }
     }
 
@@ -25,6 +27,7 @@ nonisolated extension ItemKind {
         case .login: "Novo login"
         case .secureNote: "Nova nota segura"
         case .card: "Novo cartão"
+        case .vaultGroup: "Novo cofre"
         }
     }
 
@@ -33,6 +36,7 @@ nonisolated extension ItemKind {
         case .login: "Nenhum login ainda"
         case .secureNote: "Nenhuma nota segura ainda"
         case .card: "Nenhum cartão ainda"
+        case .vaultGroup: "Nenhum cofre ainda"
         }
     }
 
@@ -41,6 +45,7 @@ nonisolated extension ItemKind {
         case .login: "person.badge.key"
         case .secureNote: "note.text"
         case .card: "creditcard"
+        case .vaultGroup: "square.stack"
         }
     }
 }
@@ -57,6 +62,8 @@ nonisolated enum ItemFormatting {
             return note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         case .card(let card):
             return maskedCardNumber(card.number)
+        case .vaultGroup:
+            return ""
         }
     }
 

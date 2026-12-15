@@ -210,6 +210,7 @@ struct ItemIcon: View {
         case .login: .blue
         case .secureNote: .yellow
         case .card: .green
+        case .vaultGroup: .gray
         }
     }
 }

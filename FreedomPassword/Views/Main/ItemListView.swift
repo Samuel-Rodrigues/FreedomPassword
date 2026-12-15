@@ -2,8 +2,9 @@ import FreedomCore
 import SwiftUI
 
 struct ItemListView: View {
+    @Environment(VaultSession.self) private var session
     let items: [VaultItem]
-    @Binding var selection: VaultItem.ID?
+    @Binding var selection: Set<VaultItem.ID>
     let sidebar: SidebarSelection
     let search: String
     @Binding var order: ItemSortOrder
@@ -43,6 +44,7 @@ struct ItemListView: View {
             }
         }
         .navigationTitle(sidebar.title)
+        .navigationSubtitle(sidebar == .trash ? "" : ScopePresentation(session.effectiveScope, session: session).title)
         .toolbar {
             if sidebar == .trash && !items.isEmpty {
                 ToolbarItem {
@@ -150,6 +152,20 @@ struct ItemListView: View {
             }
         }
         Button(item.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos") { handler.toggleFavorite(item) }
+        if !session.groups.isEmpty {
+            let count = selection.contains(item.id) ? selection.count : 1
+            Menu(count > 1 ? "Mover \(count) itens para o cofre" : "Mover para o cofre") {
+                ForEach(session.groups) { group in
+                    Button {
+                        handler.moveToGroup(item, group.id)
+                    } label: {
+                        Label(group.title, systemImage: GroupSymbol(stored: group.vaultGroup?.symbol ?? "").systemName)
+                    }
+                }
+                Divider()
+                Button("Sem cofre") { handler.moveToGroup(item, nil) }
+            }
+        }
         Divider()
         Button("Mover para Itens apagados", role: .destructive) { handler.delete(item) }
     }

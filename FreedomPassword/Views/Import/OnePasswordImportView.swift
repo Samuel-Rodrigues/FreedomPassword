@@ -25,6 +25,8 @@ struct OnePasswordImportView: View {
     @State private var choosingFile = false
     @State private var isImporting = false
     @State private var fileProgress: (done: Int, total: Int)?
+    /// One cofre per 1Password vault (on by default when the export has vault names).
+    @State private var useVaults = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
@@ -128,6 +130,18 @@ struct OnePasswordImportView: View {
                     infoRow("paperclip", "\(files) \(files == 1 ? "arquivo anexado vem" : "arquivos anexados vêm") junto, criptografados (até 50 MB cada).")
                 }
             }
+            if !result.vaultNames.isEmpty {
+                let sorting = existingToSort(result).count
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Toggle("Separar em cofres como no 1Password (\(Set(result.vaultNames).sorted().joined(separator: ", ")))",
+                           isOn: $useVaults)
+                    if sorting > 0 {
+                        Text("Inclui \(sorting) \(sorting == 1 ? "item que já está" : "itens que já estão") no cofre sem cofre definido.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             if let fileProgress {
                 HStack(spacing: Spacing.sm) {
                     Text("Trazendo anexos (\(fileProgress.done) de \(fileProgress.total))…").foregroundStyle(.secondary)
@@ -138,20 +152,22 @@ struct OnePasswordImportView: View {
             buttons {
                 Button("Cancelar") { step = .intro }
                     .keyboardShortcut(.cancelAction)
-                Button(fresh.isEmpty ? "Nada novo para importar" : "Importar \(fresh.count) \(fresh.count == 1 ? "item" : "itens")") {
-                    save(fresh, from: file, files: result.files)
+                let sorting = useVaults ? existingToSort(result).count : 0
+                Button(importTitle(fresh: fresh.count, sorting: sorting)) {
+                    save(fresh, from: file, result: result)
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .tint(Color.fpAccent)
-                .disabled(fresh.isEmpty || isImporting)
+                .disabled((fresh.isEmpty && sorting == 0) || isImporting)
             }
         }
     }
 
     private func done(file: URL, count: Int, files: Int, filesMissing: Int) -> some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
-            header(symbol: "checkmark.circle.fill", title: "\(count) \(count == 1 ? "item importado" : "itens importados")",
+            header(symbol: "checkmark.circle.fill",
+                   title: count == 0 ? "Itens separados em cofres" : "\(count) \(count == 1 ? "item importado" : "itens importados")",
                    color: Color.fpSuccess)
             if files > 0 {
                 Text("\(files) \(files == 1 ? "anexo veio" : "anexos vieram") junto.").foregroundStyle(.secondary)
@@ -211,12 +227,34 @@ struct OnePasswordImportView: View {
         }
     }
 
-    private func save(_ items: [VaultItem], from file: URL, files: [OnePasswordImport.ImportedFile]) {
+    /// Items already in this vault, without a cofre, that came from a named 1Password vault.
+    private func existingToSort(_ result: OnePasswordImport.Result) -> [VaultItem.ID: String] {
+        let known = Set(session.groups.map(\.id))
+        let ungrouped = session.items.filter { VaultScope.ungrouped.includes($0, knownGroups: known) }
+        return OnePasswordImport.vaultNamesOfExisting(ungrouped, in: result)
+    }
+
+    private func importTitle(fresh: Int, sorting: Int) -> String {
+        if fresh == 0 {
+            return sorting == 0 ? "Nada novo para importar" : "Separar \(sorting) \(sorting == 1 ? "item" : "itens") em cofres"
+        }
+        return "Importar \(fresh) \(fresh == 1 ? "item" : "itens")"
+    }
+
+    private func save(_ items: [VaultItem], from file: URL, result: OnePasswordImport.Result) {
+        let files = result.files
         isImporting = true
         error = nil
         Task {
             do {
+                // Computed before adding, so the new items are not matched to themselves.
+                let existing = useVaults ? existingToSort(result) : [:]
                 try session.addImported(items)
+                if useVaults {
+                    var names = existing
+                    for item in items { if let name = result.vaultNameByItem[item.id] { names[item.id] = name } }
+                    try session.organize(byGroupName: names)
+                }
             } catch {
                 self.error = "Não foi possível gravar no cofre: \(error.localizedDescription)"
                 isImporting = false

@@ -19,6 +19,8 @@ public enum OnePasswordImport {
         public var withFilesLeftOut: Int
         public var vaultNames: [String]
         public var files: [ImportedFile] = []
+        /// The 1Password vault each imported item came from (by item ID), to make "Cofres" with the same names.
+        public var vaultNameByItem: [UUID: String] = [:]
 
         public func count(of kind: ItemKind) -> Int { items.filter { $0.kind == kind }.count }
     }
@@ -35,8 +37,10 @@ public enum OnePasswordImport {
         var result = Result(items: [], archivedSkipped: 0, withFilesLeftOut: 0, vaultNames: [])
         for account in accounts {
             for vault in account["vaults"] as? [[String: Any]] ?? [] {
-                if let name = (vault["attrs"] as? [String: Any])?["name"] as? String, !name.isEmpty {
-                    result.vaultNames.append(name)
+                let vaultName = ((vault["attrs"] as? [String: Any])?["name"] as? String)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !vaultName.isEmpty {
+                    result.vaultNames.append(vaultName)
                 }
                 for raw in vault["items"] as? [[String: Any]] ?? [] {
                     if (raw["state"] as? String) == "archived" {
@@ -46,6 +50,7 @@ public enum OnePasswordImport {
                     let item = convert(raw)
                     if item.hadFiles { result.withFilesLeftOut += 1 }
                     result.items.append(item.vaultItem)
+                    if !vaultName.isEmpty { result.vaultNameByItem[item.vaultItem.id] = vaultName }
                     result.files += item.files.map {
                         ImportedFile(itemID: item.vaultItem.id, documentID: $0.documentID, fileName: $0.fileName)
                     }
@@ -67,6 +72,21 @@ public enum OnePasswordImport {
         return fresh
     }
 
+    /// For items already in the vault that match an imported one (same fingerprint as `newItems`): the 1Password
+    /// vault it came from. Lets an earlier import be sorted into "Cofres" without importing again.
+    public static func vaultNamesOfExisting(_ existing: [VaultItem], in result: Result) -> [UUID: String] {
+        var nameByFingerprint: [String: String] = [:]
+        for item in result.items {
+            guard let name = result.vaultNameByItem[item.id] else { continue }
+            nameByFingerprint[fingerprint(item)] = nameByFingerprint[fingerprint(item)] ?? name
+        }
+        var names: [UUID: String] = [:]
+        for item in existing where !item.isVaultGroup {
+            if let name = nameByFingerprint[fingerprint(item)] { names[item.id] = name }
+        }
+        return names
+    }
+
     static func fingerprint(_ item: VaultItem) -> String {
         switch item.content {
         case .login(let login):
@@ -77,6 +97,8 @@ public enum OnePasswordImport {
             return "card|\(card.number.filter(\.isNumber))|\(card.number.isEmpty ? card.title : "")"
         case .secureNote(let note):
             return "note|\(note.title)|\(note.text)"
+        case .vaultGroup(let group):
+            return "group|\(group.name)"
         }
     }
 

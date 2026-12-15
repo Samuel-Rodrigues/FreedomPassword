@@ -69,7 +69,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            ForEach(ItemKind.allCases, id: \.self) { kind in
+            ForEach(ItemKind.itemKinds, id: \.self) { kind in
                 Button(kind.newItemTitle) { actions?.newItem(kind) }
                     .keyboardShortcut(kind == .login ? KeyboardShortcut("n") : nil)
                     .disabled(actions == nil)

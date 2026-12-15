@@ -88,6 +88,11 @@ final class CloudSync: CKSyncEngineDelegate {
         } else {
             file = SyncStateFile(zoneName: zoneName, engineState: nil, systemFields: [:])
         }
+        if (file.fullFetchLevel ?? 0) < SyncStateFile.currentFullFetchLevel {
+            // Records an older version could not open (and skipped) are only brought again by a fetch from the start.
+            file.zoneChangeToken = nil
+            file.fullFetchLevel = SyncStateFile.currentFullFetchLevel
+        }
         Log.sync.info("Starting sync (\(CloudEnvironment.current.rawValue, privacy: .public))")
 
         let container = CKContainer(identifier: CloudRecords.containerIdentifier)

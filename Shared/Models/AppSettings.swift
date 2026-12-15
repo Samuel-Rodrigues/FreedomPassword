@@ -16,6 +16,8 @@ nonisolated enum SettingsKey {
     static let lockOnLeaveSeconds = "lockOnLeaveSeconds"
     /// Mac: the Chrome extension may talk to the app (helper registered with the browsers, socket open). Off by default.
     static let chromeExtensionEnabled = "chromeExtensionEnabled"
+    /// The "Cofre" the lists show: "" all, "none" without a cofre, or a group's UUID. Not secret (just an ID).
+    static let vaultScope = "vaultScope"
 
     static var defaults: [String: Any] {
         [
