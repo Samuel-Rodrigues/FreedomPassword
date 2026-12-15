@@ -64,6 +64,11 @@ struct TrashSessionTests {
 
         try session.applyRemoteDeletion(id: item.id)
         #expect(session.item(id: item.id) == nil)
+        // A copy of the vault with the item was kept before it went for good.
+        let copies = session.storage.deletionBackups()
+        #expect(copies.count == 1)
+        let copy = try VaultFile.decode(from: Data(contentsOf: try #require(copies.first)))
+        #expect(copy.items.contains { $0.id == item.id })
     }
 }
 

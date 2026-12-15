@@ -599,6 +599,8 @@ final class VaultSession {
             try moveToTrash(id: id, now: now)
             return
         }
+        // Gone for good: keep a copy first (someone with the iCloud account could delete twice).
+        try storage.backUpBeforeRemoteDeletion(now: now)
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         allItems.removeAll { $0.id == id }

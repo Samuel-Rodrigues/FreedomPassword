@@ -66,8 +66,12 @@ async function neverSites() {
   return never;
 }
 
-async function fillTab(tabId, credentials) {
-  await chrome.tabs.sendMessage(tabId, { type: "fp-fill", ...credentials }, { frameId: 0 });
+/// Sends the login to the page only if the tab is still on the site it was asked for (Touch ID can take a while,
+/// and the tab may have moved on meanwhile). The content script checks the host once more on its side.
+async function fillTab(tabId, credentials, expectedHost) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || !expectedHost || hostOf(tab.url ?? "") !== expectedHost) throw new Error("site changed");
+  await chrome.tabs.sendMessage(tabId, { type: "fp-fill", host: expectedHost, ...credentials }, { frameId: 0 });
 }
 
 /// Requests from the popup: { cmd, tabId, ... }. The URL comes from Chrome's tab record.
@@ -84,6 +88,8 @@ async function fromPopup(message) {
     case "openApp":
     case "generate":
       return ask({ type: message.cmd });
+    case "copyText":
+      return ask({ type: "copyText", password: message.text });
     case "logins":
       return ask({ type: "logins", url, query: message.query ?? "" });
     case "item":
@@ -95,9 +101,10 @@ async function fromPopup(message) {
       const response = await ask({ type: "fill", itemID: message.itemID, url });
       if (response.ok && response.credentials && tab) {
         try {
-          await fillTab(tab.id, response.credentials);
+          await fillTab(tab.id, response.credentials, hostOf(url));
         } catch {
-          return { ...response, credentials: undefined, ok: false, error: "Não há campo de login nesta página." };
+          return { ...response, credentials: undefined, ok: false,
+                   error: "A página mudou ou não tem campo de login. Nada foi preenchido." };
         }
       }
       return { ...response, credentials: undefined }; // the popup never sees the password
@@ -113,12 +120,21 @@ async function fromPage(message, sender) {
   const url = sender.tab.url ?? "";
   const tabId = sender.tab.id;
   switch (message.cmd) {
-    case "logins":
-      return ask({ type: "logins", url, query: "" });
+    case "logins": {
+      // A page only learns about its own site's logins, never the rest of the vault.
+      const response = await ask({ type: "logins", url, query: "" });
+      return { ...response, others: undefined };
+    }
     case "unlock":
       return ask({ type: "unlock" });
-    case "fill":
-      return ask({ type: "fill", itemID: message.itemID, url });
+    case "fill": {
+      const response = await ask({ type: "fill", itemID: message.itemID, url });
+      const now = await chrome.tabs.get(tabId).catch(() => null);
+      if (response.ok && hostOf(now?.url ?? "") !== hostOf(url)) {
+        return { ok: false, error: "A página mudou. Nada foi preenchido." };
+      }
+      return response;
+    }
     case "rememberLogin": {
       if (!message.password || (await neverSites()).includes(hostOf(url))) return { ok: true };
       pendingSaves.set(tabId, { host: hostOf(url), url, username: message.username ?? "", password: message.password, at: Date.now() });

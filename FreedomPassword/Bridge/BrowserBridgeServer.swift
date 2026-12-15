@@ -75,6 +75,11 @@ nonisolated final class BrowserBridgeServer: @unchecked Sendable {
             close(client)
             return
         }
+        guard Self.helperWasStartedByABrowser(client) else {
+            Log.app.error("Chrome bridge: refused the helper started by a program that is not a browser")
+            close(client)
+            return
+        }
         queue.async { [weak self] in self?.serve(client) }
     }
 
@@ -116,6 +121,29 @@ nonisolated final class BrowserBridgeServer: @unchecked Sendable {
         var value = Data()
     }
 
+    /// The helper's parent process (Chrome starts native-messaging hosts itself) must be a browser signed by its
+    /// maker. Stops any other local program from running the helper to talk to the app.
+    static func helperWasStartedByABrowser(_ socket: Int32) -> Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugBridgeAnyParent") { return true }
+        #endif
+        var pid: pid_t = 0
+        var length = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(socket, SOL_LOCAL, LOCAL_PEERPID, &pid, &length) == 0, pid > 0 else { return false }
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
+        let parent = pid_t(info.pbi_ppid)
+        guard parent > 1 else { return false }
+        var code: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: parent] as CFDictionary, [], &code)
+                == errSecSuccess, let code else { return false }
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(BrowserBridge.browserRequirement as CFString, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+    }
+
     /// The peer's code signature must be our helper's (identifier + team), checked through its audit token.
     static func isOurHelper(_ socket: Int32) -> Bool {
         var token = audit_token_t()
@@ -132,11 +160,11 @@ nonisolated final class BrowserBridgeServer: @unchecked Sendable {
     }
 }
 
-/// Registers the helper with Chrome (and Chromium, Brave, Edge, Arc): a small JSON file per browser saying where the
+/// Registers the helper with Chrome (and Brave, Edge, Arc): a small JSON file per browser saying where the
 /// helper is and that only our extension may start it. Removed when the setting is turned off.
 enum BrowserHostRegistration {
     static let browserFolders = [
-        "Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Arc/User Data",
+        "Google/Chrome", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Arc/User Data",
     ]
 
     static var helperURL: URL {

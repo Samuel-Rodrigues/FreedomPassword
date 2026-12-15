@@ -110,6 +110,38 @@ nonisolated struct VaultStorage: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: location.vaultURL.path)
     }
 
+    /// Before a permanent deletion that came from iCloud: a dated copy of the vault, kept by age (60 days) and not
+    /// by count, so a burst of deletions cannot push the copy that still has the items out of the backups.
+    static let deletionBackupDays: TimeInterval = 60 * 24 * 60 * 60
+
+    func backUpBeforeRemoteDeletion(now: Date = .now) throws {
+        guard vaultExists else { return }
+        try makeDirectory(location.backupsDirectory)
+        let existing = deletionBackups()
+        if let newest = existing.first, let date = Self.deletionBackupDate(from: newest),
+           now.timeIntervalSince(date) < Self.backupInterval, now >= date {
+            return // one copy per 10 minutes is enough: it was taken before the first deletion of the burst
+        }
+        let name = "antes-de-apagar-\(Self.backupName(for: now).dropFirst("cofre-".count))"
+        try FileManager.default.copyItem(at: location.vaultURL, to: location.backupsDirectory.appending(path: name))
+        for url in existing where Self.deletionBackupDate(from: url).map({ now.timeIntervalSince($0) > Self.deletionBackupDays }) ?? false {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Copies taken before deletions from iCloud, newest first.
+    func deletionBackups() -> [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: location.backupsDirectory, includingPropertiesForKeys: nil)) ?? []
+        return urls.filter { $0.lastPathComponent.hasPrefix("antes-de-apagar-") }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    static func deletionBackupDate(from url: URL) -> Date? {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard name.hasPrefix("antes-de-apagar-") else { return nil }
+        return backupDate(from: URL(filePath: "cofre-" + name.dropFirst("antes-de-apagar-".count) + ".fpvault"))
+    }
+
     /// Backups, newest first.
     func backups() -> [URL] {
         let urls = (try? FileManager.default.contentsOfDirectory(

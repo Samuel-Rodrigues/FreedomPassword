@@ -224,6 +224,25 @@ scripts/instalar.sh --abrir
 - Teste ponta a ponta sem site de terceiros: página local `http://localhost` com `navigator.credentials.create/get`
   (RP ID `localhost`) no Safari do simulador, verificando a assinatura com `crypto.subtle` na própria página.
 
+## Revisão de segurança (15/12/2026, 0.8.1)
+- **Ajudante do Chrome:** além da assinatura do próprio ajudante, o app exige que o processo pai dele seja um navegador
+  assinado (Google `EQHXZ8M8AV`, Brave `KL8N8XSYF4`, Microsoft `UBF8T346G9`, The Browser Company `S6N382Y83G`;
+  `BrowserBridge.browserRequirement`). Antes, qualquer programa do usuário podia rodar o ajudante e pedir senhas com o
+  cofre aberto (confirmado em teste). Chromium sem assinatura deixou de ser registrado. Debug: `-debugBridgeAnyParent YES`.
+- **Preencher no Chrome:** a credencial só vai para a aba se ela ainda está no mesmo site (service worker e content
+  script conferem o host); páginas recebem só os logins do próprio site (sem a lista "Todos os logins"); a senha do
+  gerador é copiada pelo app (oculta e limpa depois), não pela área de transferência do Chrome.
+- **Sites:** `DomainMatcher.sharedParents` (sufixos públicos como `com.br` e hospedagens como `github.io`,
+  `vercel.app`): ali só vale o domínio exato, nunca subdomínios.
+- **iCloud:** antes de uma exclusão definitiva vinda do iCloud, `backUpBeforeRemoteDeletion` guarda
+  `Backups/antes-de-apagar-<data>.fpvault` (no máximo um a cada 10 min, mantido por 60 dias, fora da contagem dos
+  backups normais). Quem tiver a conta do iCloud pode apagar duas vezes, mas o item continua nessa cópia.
+- **Limites conhecidos (documentados, sem correção simples):** a chave pública da extensão está no `manifest.json`;
+  uma extensão "sem compactação" instalada por um programa malicioso no perfil do Chrome poderia usar o mesmo ID.
+  Programa malicioso rodando como o usuário já é o pior caso de qualquer gerenciador. iOS 18 `excludedCredentials`
+  ainda não é usado (pode criar uma segunda passkey para a mesma conta).
+- Espelhamento do iPhone no Mac não aciona `sceneCaptureState`: o rodapé do ajuste avisa.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

@@ -23,7 +23,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Segurança") {
+                Section {
                     if session.touchIDAvailable {
                         Toggle("Desbloquear com \(Biometry.name)", isOn: Binding(
                             get: { session.touchIDEnabled },
@@ -42,6 +42,11 @@ struct SettingsView: View {
                     }
                     Toggle("Ocultar ao gravar ou espelhar a tela", isOn: $hideWhenCaptured)
                         .tint(Color.fpAccent)
+                } header: {
+                    Text("Segurança")
+                } footer: {
+                    Text("Cobre o app em gravações de tela e no AirPlay. O Espelhamento do iPhone no Mac não avisa o app, "
+                         + "então o conteúdo aparece lá: use-o só no seu próprio Mac.")
                 }
                 Section {
                     HStack {

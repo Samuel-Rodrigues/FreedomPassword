@@ -38,6 +38,14 @@ final class BrowserRequestHandler {
         case .lock:
             session.lock()
             return status(request.id)
+        case .copyText:
+            // A generated password from the extension's generator: copied like any secret (hidden from clipboard
+            // history apps, cleared after the time set in Settings).
+            guard let text = request.password, !text.isEmpty, text.count <= 256 else {
+                return .failure(request.id, "Nada para copiar.")
+            }
+            copy(text, "Senha copiada", true)
+            return Response(id: request.id)
         case .generate:
             var response = Response(id: request.id)
             response.generated = try? PasswordGenerator.generate(PasswordRecipe())
@@ -85,7 +93,7 @@ final class BrowserRequestHandler {
             return response
         case .save:
             return save(request)
-        case .status, .openApp, .unlock, .lock, .generate:
+        case .status, .openApp, .unlock, .lock, .generate, .copyText:
             return status(request.id)
         }
     }

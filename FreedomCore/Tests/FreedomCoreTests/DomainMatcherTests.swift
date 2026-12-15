@@ -32,6 +32,15 @@ struct DomainMatcherTests {
         #expect(!DomainMatcher.matches(siteHost: "com", itemHost: "banco.com"))
     }
 
+    @Test func sharedHostingOnlyMatchesExactly() {
+        #expect(!DomainMatcher.matches(siteHost: "golpe.github.io", itemHost: "github.io"))
+        #expect(!DomainMatcher.matches(siteHost: "github.io", itemHost: "meu.github.io"))
+        #expect(!DomainMatcher.matches(siteHost: "banco.com.br", itemHost: "com.br"))
+        #expect(DomainMatcher.matches(siteHost: "meu.github.io", itemHost: "meu.github.io"))
+        #expect(DomainMatcher.matches(siteHost: "docs.meu.github.io", itemHost: "meu.github.io"))
+        #expect(DomainMatcher.matches(siteHost: "internet.banco.com.br", itemHost: "banco.com.br"))
+    }
+
     @Test func loginsForASite() {
         let banco = VaultItem(content: .login(LoginItem(title: "Banco", urls: ["https://www.banco.com/login"])))
         let other = VaultItem(content: .login(LoginItem(title: "Outro", urls: ["outro.com"])))

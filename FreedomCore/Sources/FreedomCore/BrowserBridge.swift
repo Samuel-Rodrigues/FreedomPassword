@@ -25,6 +25,12 @@ public enum BrowserBridge {
     public static let helperRequirement =
         "identifier \"com.samuelrodrigues.FreedomPassword.Bridge\" and anchor apple generic and certificate leaf[subject.OU] = \"UD9LSJAYDC\""
 
+    /// The helper must have been started by one of these browsers (code signed by Google, Brave, Microsoft or The
+    /// Browser Company). Any other program running the helper is refused, so it cannot be used to ask for passwords.
+    public static let browserRequirement = "anchor apple generic and (certificate leaf[subject.OU] = \"EQHXZ8M8AV\" "
+        + "or certificate leaf[subject.OU] = \"KL8N8XSYF4\" or certificate leaf[subject.OU] = \"UBF8T346G9\" "
+        + "or certificate leaf[subject.OU] = \"S6N382Y83G\")"
+
     /// Error the helper sends when the app does not answer (the extension shows "app not found").
     public static let appUnavailable = "app-unavailable"
     /// Chrome refuses bigger messages from the host; requests from the extension are much smaller.
@@ -32,7 +38,7 @@ public enum BrowserBridge {
 
     public struct Request: Codable, Sendable, Equatable {
         public enum Kind: String, Codable, Sendable {
-            case status, unlock, lock, logins, item, fill, copy, code, checkSave, save, generate, openApp
+            case status, unlock, lock, logins, item, fill, copy, copyText, code, checkSave, save, generate, openApp
         }
         public enum Field: String, Codable, Sendable {
             case username, password, code

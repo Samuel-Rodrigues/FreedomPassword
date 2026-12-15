@@ -23,8 +23,27 @@ public enum DomainMatcher {
         let itemLabels = itemHost.split(separator: ".")
         // Both must be real domains (at least two labels), and the shorter one a whole-label suffix of the longer.
         guard requestedLabels.count >= 2, itemLabels.count >= 2 else { return false }
+        let shorter = requestedLabels.count <= itemLabels.count ? requested : itemHost
+        // On shared hosting each subdomain belongs to someone else: only the exact site matches.
+        guard !sharedParents.contains(shorter) else { return false }
         return requested.hasSuffix("." + itemHost) || itemHost.hasSuffix("." + requested)
     }
+
+    /// Domains whose subdomains belong to different people or companies (public suffixes and shared hosting).
+    /// A login for one of these never fills a subdomain, and a login for a subdomain never fills the parent.
+    static let sharedParents: Set<String> = [
+        // Country second-level domains
+        "com.br", "net.br", "org.br", "gov.br", "edu.br", "app.br", "blog.br", "co.uk", "org.uk", "ac.uk", "gov.uk",
+        "com.au", "net.au", "org.au", "co.nz", "co.jp", "ne.jp", "or.jp", "com.mx", "com.ar", "com.pt", "co.za",
+        "com.cn", "com.tw", "com.hk", "co.kr", "co.in", "co.il", "com.sg", "com.tr", "eu.org",
+        // Shared hosting and app platforms
+        "github.io", "gitlab.io", "githubusercontent.com", "blogspot.com", "wordpress.com", "wixsite.com",
+        "squarespace.com", "weebly.com", "herokuapp.com", "vercel.app", "netlify.app", "pages.dev", "workers.dev",
+        "web.app", "firebaseapp.com", "appspot.com", "azurewebsites.net", "cloudfront.net", "amazonaws.com",
+        "s3.amazonaws.com", "onrender.com", "fly.dev", "glitch.me", "repl.co", "replit.app", "ngrok.io",
+        "ngrok-free.app", "myshopify.com", "notion.site", "carrd.co", "webflow.io", "framer.app", "surge.sh",
+        "neocities.org", "000webhostapp.com", "duckdns.org", "no-ip.org", "dyndns.org",
+    ]
 
     /// Logins with a site matching `site` (a URL or a domain).
     public static func logins(in items: [VaultItem], for site: String) -> [VaultItem] {

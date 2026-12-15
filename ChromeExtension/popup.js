@@ -245,8 +245,10 @@ async function generate() {
 }
 $("regenerate").addEventListener("click", generate);
 $("copy-generated").addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("generated").textContent);
-  toast("Senha copiada");
+  // Copied by the Mac app, like any secret: hidden from clipboard history apps and cleared later.
+  const response = await send({ cmd: "copyText", text: $("generated").textContent });
+  if (!response.ok) return handleFailure(response);
+  toast("Senha copiada · o Mac limpa depois");
 });
 $("tab-generator").addEventListener("click", () => { show("generator"); generate(); });
 $("tab-logins").addEventListener("click", openList);

@@ -265,6 +265,7 @@
   }
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id || message.type !== "fp-fill") return false;
+    if (location.hostname.replace(/^www\./, "").toLowerCase() !== message.host) { sendResponse({ ok: false }); return false; }
     const done = fillFields(document.activeElement instanceof HTMLInputElement ? document.activeElement : null, message);
     sendResponse({ ok: done });
     return false;
