@@ -89,6 +89,29 @@
     const before = fields.filter((input) => input.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING);
     return before.at(-1) ?? null;
   };
+  // Sites that ask for the e-mail or phone first and the password on a later screen (Binance, Google, Microsoft…).
+  const IDENTIFIER_HINT = /user|login|e-?mail|phone|account|ident|conta|usu[aá]rio|celular|telefone|cpf/i;
+  const LOGIN_PAGE = /log-?in|sign-?in|signin|auth|entrar|acessar|acesso/i;
+  const LOGIN_BUTTON = /^\s*(log ?in|sign ?in|entrar|acessar|next|continue|continuar|pr[oó]ximo|avan[cç]ar)\s*$/i;
+  const looksLikeIdentifier = (input) => {
+    if (!["text", "email", "tel", ""].includes(input.type) || input.readOnly || !visible(input)) return false;
+    if (/username|email|webauthn/.test(input.autocomplete)) return true;
+    if (input.closest('[role="search"]') || /search|busca|^q$/i.test(input.name)) return false;
+    const label = [input.name, input.id, input.placeholder, input.getAttribute("aria-label")].join(" ");
+    return input.type === "email" || IDENTIFIER_HINT.test(label);
+  };
+  const hasLoginButton = (scope) =>
+    [...scope.querySelectorAll('button, input[type="submit"], [role="button"]')]
+      .some((button) => LOGIN_BUTTON.test(button.textContent || button.value || ""));
+  // In a form, the form itself must have a sign-in button (a newsletter box on a login page does not count);
+  // without a form, the page must look like a sign-in page.
+  const looksLikeLoginStep = (input) => input.form
+    ? hasLoginButton(input.form)
+    : LOGIN_PAGE.test(location.pathname + " " + document.title) || hasLoginButton(document);
+  const identifierFields = () =>
+    [...document.querySelectorAll("input")].filter((input) => looksLikeIdentifier(input) &&
+      [...(input.form ?? document).querySelectorAll("input")].filter(looksLikeIdentifier).length === 1 &&
+      looksLikeLoginStep(input));
   const loginFields = () => {
     const passwords = [...document.querySelectorAll('input[type="password"]')].filter(visible);
     const fields = new Set();
@@ -97,8 +120,11 @@
       const username = usernameFor(password);
       if (username) fields.add(username);
     }
+    if (passwords.length === 0) identifierFields().forEach((input) => fields.add(input));
     return [...fields].filter((input) => input.getBoundingClientRect().width >= 120);
   };
+  // Another password manager's button at the field's edge (1Password draws one): ours goes just left of it.
+  const otherButtonOffset = () => (document.querySelector("com-1password-button") ? 30 : 0);
 
   // One shield per field, kept over the field's right edge.
   const shields = new Map();
@@ -123,7 +149,7 @@
         });
       }
       const box = field.getBoundingClientRect();
-      shield.style.left = `${box.right - 29}px`;
+      shield.style.left = `${box.right - 29 - otherButtonOffset()}px`;
       shield.style.top = `${box.top + (box.height - 24) / 2}px`;
       shield.style.display = box.bottom < 0 || box.top > innerHeight ? "none" : "flex";
     }
@@ -257,7 +283,13 @@
   function fillFields(near, { username, password }) {
     const passwords = [...document.querySelectorAll('input[type="password"]')].filter(visible);
     const target = near?.type === "password" ? near : passwords.find((p) => !near?.form || p.form === near.form) ?? passwords[0];
-    if (!target) return false;
+    if (!target) {
+      // First screen of a two-step login: only the e-mail or phone; the password comes on the next screen.
+      const user = near && looksLikeIdentifier(near) ? near : identifierFields()[0];
+      if (!user || !username) return false;
+      setValue(user, username);
+      return true;
+    }
     const user = usernameFor(target);
     if (user && username) setValue(user, username);
     if (password) setValue(target, password);
