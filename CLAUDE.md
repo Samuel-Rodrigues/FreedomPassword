@@ -232,6 +232,11 @@ scripts/instalar.sh --abrir
 - **Preencher no Chrome:** a credencial só vai para a aba se ela ainda está no mesmo site (service worker e content
   script conferem o host); páginas recebem só os logins do próprio site (sem a lista "Todos os logins"); a senha do
   gerador é copiada pelo app (oculta e limpa depois), não pela área de transferência do Chrome.
+- **Lição (16/12/2026, 0.10.1 da extensão):** sem a permissão "tabs", `chrome.tabs.get(id).url` vem vazio (a não ser
+  com `activeTab`, que só o clique no botão da barra concede). A conferência "a aba ainda está no mesmo site" feita assim
+  recusava todo preenchimento pelo escudo ("A página mudou"). Pedidos do content script usam `sender.url`; a resposta
+  volta ao mesmo documento, e o content script confere o host antes de preencher. Teste sem o Chrome: um `chrome` falso
+  sem `url` em `tabs.get`.
 - **Sites:** `DomainMatcher.sharedParents` (sufixos públicos como `com.br` e hospedagens como `github.io`,
   `vercel.app`): ali só vale o domínio exato, nunca subdomínios.
 - **iCloud:** antes de uma exclusão definitiva vinda do iCloud, `backUpBeforeRemoteDeletion` guarda

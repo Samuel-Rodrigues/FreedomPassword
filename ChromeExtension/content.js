@@ -265,8 +265,10 @@
 
   async function fill(itemID) {
     const field = menuField;
+    const askedHost = location.hostname;
     const result = await send({ cmd: "fill", itemID });
     if (!result.ok || !result.credentials) { showError(result.error); return; }
+    if (location.hostname !== askedHost || !field?.isConnected) { showError("A página mudou. Nada foi preenchido."); return; }
     fillFields(field, result.credentials);
     closeMenu();
   }

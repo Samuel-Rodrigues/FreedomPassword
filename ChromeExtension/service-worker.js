@@ -117,7 +117,9 @@ async function fromPopup(message) {
 /// Requests from a page's content script (top frame only). The URL is the sender tab's.
 async function fromPage(message, sender) {
   if (!sender.tab || sender.frameId !== 0) return { ok: false };
-  const url = sender.tab.url ?? "";
+  // `sender.url` is the asking document's own address and is always given for content scripts. `tab.url` (and
+  // `chrome.tabs.get`) are empty without the "tabs" permission, which this extension does not ask for.
+  const url = sender.url ?? sender.tab.url ?? "";
   const tabId = sender.tab.id;
   switch (message.cmd) {
     case "logins": {
@@ -127,14 +129,10 @@ async function fromPage(message, sender) {
     }
     case "unlock":
       return ask({ type: "unlock" });
-    case "fill": {
-      const response = await ask({ type: "fill", itemID: message.itemID, url });
-      const now = await chrome.tabs.get(tabId).catch(() => null);
-      if (response.ok && hostOf(now?.url ?? "") !== hostOf(url)) {
-        return { ok: false, error: "A página mudou. Nada foi preenchido." };
-      }
-      return response;
-    }
+    case "fill":
+      // The answer goes back to the very document that asked: if the tab moved to another site meanwhile (Touch ID
+      // can take a while), that document is gone and the answer is dropped. The content script checks its host too.
+      return ask({ type: "fill", itemID: message.itemID, url });
     case "rememberLogin": {
       if (!message.password || (await neverSites()).includes(hostOf(url))) return { ok: true };
       pendingSaves.set(tabId, { host: hostOf(url), url, username: message.username ?? "", password: message.password, at: Date.now() });
