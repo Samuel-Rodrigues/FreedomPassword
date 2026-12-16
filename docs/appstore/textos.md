@@ -1,0 +1,91 @@
+# App Store — textos do Freedom Password (iPhone)
+
+Idioma principal: Português (Brasil). Prints em `docs/appstore/prints/` (1320 × 2868, iPhone de 6,9").
+
+## Nome (até 30)
+Freedom Password
+
+## Subtítulo (até 30)
+Senhas no seu próprio iCloud
+
+## Texto promocional (até 170)
+Novo: Cofres. Separe senhas em Pessoal, Trabalho, Família e quantos mais quiser, e veja um de cada vez ou tudo junto.
+
+## Palavras-chave (até 100, separadas por vírgula, sem espaço)
+senha,senhas,gerenciador,cofre,2FA,autenticador,passkey,preencher,gerador,segurança,criptografia
+
+## Descrição (até 4000)
+O Freedom Password guarda suas senhas, códigos de verificação em duas etapas, passkeys, cartões e notas num cofre criptografado que fica só nos seus aparelhos e no seu próprio iCloud. Sem conta, sem servidor de terceiros, sem anúncios e sem rastreamento.
+
+DOIS SEGREDOS, SÓ SEUS
+O cofre é aberto pela sua senha mestra junto com uma Chave Secreta gerada no seu aparelho. As duas nunca saem dos seus aparelhos. Tudo é criptografado com AES-256 antes de ir para o iCloud, então nem a Apple nem o autor do app conseguem ler o seu cofre. Um Kit de Emergência em PDF guarda a Chave Secreta para você.
+
+PREENCHIMENTO AUTOMÁTICO
+Ative o Freedom Password em Ajustes › Geral › Preenchimento Automático e Senhas e preencha logins e códigos 2FA no Safari e em apps com o Face ID. As sugestões acima do teclado mostram só o site e o usuário; a senha só sai do cofre depois da sua confirmação.
+
+PASSKEYS
+Crie e use passkeys nos sites que oferecem. Elas ficam dentro do login, criptografadas, e sincronizam com o seu Mac.
+
+COFRES
+Separe os itens em grupos como Pessoal, Trabalho e Família, cada um com nome, cor e ícone. Escolha um cofre para ver só os itens dele, ou veja todos juntos.
+
+CÓDIGOS 2FA
+Escaneie o QR code de verificação em duas etapas e o código aparece no login, com contagem regressiva. Copie com um toque.
+
+GERADOR DE SENHAS
+Senhas aleatórias ou frases-senha em português, fáceis de digitar e difíceis de adivinhar.
+
+VIGILÂNCIA
+Veja quais senhas estão fracas ou repetidas. Quando você pedir, o app confere se alguma apareceu em vazamentos conhecidos (Have I Been Pwned) enviando só os 5 primeiros caracteres do resumo de cada senha. A comparação é feita no iPhone.
+
+ANEXOS
+Guarde fotos, PDFs e documentos escaneados com a câmera dentro de qualquer item, criptografados.
+
+PRIVACIDADE EM PRIMEIRO LUGAR
+• Itens sensíveis pedem Face ID para mostrar, copiar ou editar.
+• Senhas copiadas são apagadas da área de transferência depois de um tempo.
+• O app é coberto quando vai para o segundo plano e em gravações de tela.
+• Bloqueio automático ao sair do app.
+• Itens apagados ficam 30 dias numa lixeira, para você restaurar.
+
+MAC E CHROME
+O app do Mac e a extensão do Chrome (gratuitos, em github.com/Samuel-Rodrigues/FreedomPassword) usam o mesmo cofre pelo seu iCloud. O Mac também importa do 1Password.
+
+Código aberto: você pode conferir como tudo funciona.
+
+Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
+
+## Novidades desta versão (0.10.0)
+Cofres: separe seus itens em grupos como Pessoal, Trabalho e Família, cada um com nome, cor e ícone. Toque no título da aba Cofre para escolher um cofre ou ver todos juntos.
+
+## URLs
+- Suporte: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
+- Marketing: https://github.com/Samuel-Rodrigues/FreedomPassword
+- Política de privacidade: https://github.com/Samuel-Rodrigues/FreedomPassword/blob/main/docs/privacidade.md
+
+## Categorias
+Principal: Produtividade · Secundária: Utilitários
+
+## Direitos autorais
+© 2026 Samuel Rodrigues
+
+## Classificação etária
+4+ (nenhum conteúdo das categorias do questionário; sem navegador web livre, sem conteúdo gerado por usuários
+compartilhado, sem compras).
+
+## Privacidade do app (App Store Connect)
+"Dados não coletados". O app não tem servidor; o cofre vai criptografado para o iCloud privado do próprio usuário. A
+consulta opcional ao Have I Been Pwned envia só um prefixo de hash (k-anonimato), sem identificar a pessoa nem a senha.
+
+## Notas para a revisão da Apple (em inglês)
+Freedom Password is a password manager. No account or sign-in is needed: on first launch tap "Criar o meu cofre",
+choose any master password (at least "Boa" strength, e.g. "cavalo-azul-janela-42-relogio") and continue; the app shows a
+Secret Key and offers an Emergency Kit PDF, then opens the empty vault. Add items with the + button.
+
+- iCloud sync is optional (Ajustes › iCloud) and uses the user's own private CloudKit database. There is no server.
+- AutoFill and passkeys: Settings › General › AutoFill & Passwords › turn on Freedom Password, then use the "Senhas"
+  button above the keyboard on any login page in Safari.
+- "Verificar agora" in Vigilância queries api.pwnedpasswords.com with only the first 5 characters of each password's
+  SHA-1 hash (k-anonymity).
+- The app uses only Apple's built-in cryptography (CryptoKit, CommonCrypto).
+- The UI is in Brazilian Portuguese.

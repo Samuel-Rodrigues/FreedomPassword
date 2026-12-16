@@ -1,0 +1,70 @@
+# Política de privacidade do Freedom Password
+
+*Última atualização: 16 de dezembro de 2026*
+
+O Freedom Password é um gerenciador de senhas para Mac e iPhone. O resumo desta política é simples: **o autor do app
+não coleta, não recebe e não consegue ler nenhum dado seu.**
+
+## O que fica onde
+
+- **No seu aparelho:** o cofre com as suas senhas, notas, cartões, passkeys e anexos, sempre criptografado (AES-256-GCM).
+  A chave que abre o cofre vem da sua senha mestra combinada com a sua Chave Secreta, e nenhuma das duas sai dos seus
+  aparelhos.
+- **No seu iCloud (se você ligar a sincronização):** uma cópia do cofre, já criptografada, no banco de dados privado da
+  sua conta do iCloud. Só os seus aparelhos com a sua conta da Apple acessam esse banco. A Apple guarda os dados
+  criptografados, mas não tem a chave para abri-los, e o autor do app não tem acesso nenhum.
+- **Com o autor do app:** nada. O app não tem servidor próprio, não tem conta, não tem análise de uso, não tem anúncios
+  e não usa rastreamento.
+
+## Conexões com a internet
+
+O app só se conecta a dois lugares:
+
+1. **iCloud (Apple)**, para sincronizar o cofre criptografado entre os seus aparelhos, se você ligar essa opção.
+2. **Have I Been Pwned (api.pwnedpasswords.com)**, só quando você toca em "Verificar agora" na Vigilância, para saber se
+   alguma senha aparece em vazamentos conhecidos. O app envia apenas os 5 primeiros caracteres do resumo SHA-1 de cada
+   senha (técnica chamada *k-anonimato*). A senha, o resumo completo e o nome do site nunca são enviados; a comparação é
+   feita no seu aparelho. O resultado fica só na memória e é apagado quando o cofre é bloqueado.
+
+## Câmera, Face ID e fotos
+
+- **Câmera:** usada só quando você pede, para ler QR codes (Chave Secreta e verificação em duas etapas) e escanear
+  documentos para anexar. Nada é gravado fora do cofre criptografado.
+- **Face ID:** o reconhecimento é feito pelo próprio iPhone; o app só recebe a resposta "autorizado" ou "não autorizado".
+- **Fotos e arquivos:** só os que você escolher para anexar, e eles vão criptografados para o cofre.
+
+## Preenchimento automático
+
+A extensão de preenchimento automático abre o cofre no próprio aparelho, depois do Face ID ou da senha mestra, e entrega
+ao site ou app só o login que você escolheu. As sugestões acima do teclado mostram apenas o site e o nome de usuário.
+
+## Seus direitos
+
+Como o autor não tem nenhum dado seu, não há nada para pedir, corrigir ou apagar do lado dele. Para apagar tudo, apague o
+app dos seus aparelhos e os dados do Freedom Password em Ajustes › [seu nome] › iCloud › Gerenciar Armazenamento.
+
+**Não existe recuperação:** sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de
+Emergência em lugar seguro.
+
+## Contato
+
+Dúvidas sobre privacidade: abra uma *issue* em https://github.com/Samuel-Rodrigues/FreedomPassword/issues
+
+O código do app é aberto e pode ser conferido em https://github.com/Samuel-Rodrigues/FreedomPassword
+
+---
+
+# Privacy policy (English)
+
+*Last updated: December 16, 2026*
+
+Freedom Password does not collect any data. Your vault is encrypted on your device (AES-256-GCM) with a key derived from
+your master password and Secret Key, which never leave your devices. If you turn on sync, the encrypted vault is stored in
+your own iCloud private database; the developer has no server and no access to it. There are no accounts, analytics, ads
+or tracking.
+
+The app connects only to iCloud (sync, if enabled) and, when you tap "Verificar agora", to Have I Been Pwned
+(api.pwnedpasswords.com), sending only the first 5 characters of each password's SHA-1 hash (k-anonymity); the match is
+done on your device. The camera is used only when you scan a QR code or a document; Face ID is handled by iOS.
+
+Questions: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
