@@ -101,12 +101,12 @@ struct AttachmentsSection: View {
                     .ignoresSafeArea()
                 }
                 .fullScreenCover(isPresented: section.$takingPhoto) {
-                    CameraPicker { image in
+                    CameraPicker(done: { image in
                         section.takingPhoto = false
                         if let data = image?.jpegData(compressionQuality: 0.9) {
                             section.add(data: data, fileName: "Foto \(AttachmentsSection.stamp()).jpg", type: UTType.jpeg.identifier)
                         }
-                    }
+                    })
                     .ignoresSafeArea()
                 }
                 .fullScreenCover(item: section.$preview) { preview in

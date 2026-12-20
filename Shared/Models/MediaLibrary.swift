@@ -1,5 +1,6 @@
 import Foundation
 import FreedomCore
+import UniformTypeIdentifiers
 
 /// One photo and the album it is in.
 nonisolated struct MediaEntry: Identifiable, Equatable, Sendable {
@@ -9,6 +10,39 @@ nonisolated struct MediaEntry: Identifiable, Equatable, Sendable {
     var id: UUID { ref.id }
     /// When it was taken or, if the file does not say, when it was added.
     var date: Date { ref.capturedAt ?? ref.createdAt }
+}
+
+nonisolated extension AttachmentRef {
+    var isVideo: Bool { UTType(contentType)?.conforms(to: .movie) == true }
+
+    /// "0:38", "1:02:05"; nil for photos.
+    var durationText: String? {
+        guard isVideo, let duration else { return nil }
+        let seconds = max(Int(duration.rounded()), 1)
+        let rest = String(format: "%02d", seconds % 60)
+        return seconds < 3600 ? "\(seconds / 60):\(rest)" : "\(seconds / 3600):\(String(format: "%02d", seconds / 60 % 60)):\(rest)"
+    }
+}
+
+/// "Tudo", "Fotos" or "Vídeos" in the gallery.
+nonisolated enum MediaFilter: String, CaseIterable, Sendable {
+    case all, photos, videos
+
+    var title: String {
+        switch self {
+        case .all: "Tudo"
+        case .photos: "Fotos"
+        case .videos: "Vídeos"
+        }
+    }
+
+    func includes(_ ref: AttachmentRef) -> Bool {
+        switch self {
+        case .all: true
+        case .photos: !ref.isVideo
+        case .videos: ref.isVideo
+        }
+    }
 }
 
 /// "Mídias" (docs/DESIGN.md §20): the photos of the albums, for the album grid and the gallery.
@@ -26,8 +60,10 @@ nonisolated enum MediaLibrary {
     }
 
     /// Photos of every album by month, newest first. Sensitive albums stay out unless `includingSensitive`.
-    static func months(_ items: [VaultItem], includingSensitive: Bool, calendar: Calendar = .current) -> [Month] {
+    static func months(_ items: [VaultItem], includingSensitive: Bool, filter: MediaFilter = .all,
+                       calendar: Calendar = .current) -> [Month] {
         let entries = albums(in: items).filter { includingSensitive || !$0.requiresConfirmation }.flatMap(entries(of:))
+            .filter { filter.includes($0.ref) }
         let groups = Dictionary(grouping: entries) { entry in
             calendar.dateInterval(of: .month, for: entry.date)?.start ?? entry.date
         }
@@ -48,19 +84,19 @@ nonisolated enum MediaLibrary {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
-    static func countText(_ count: Int) -> String {
-        switch count {
-        case 0: "Vazio"
-        case 1: "1 foto"
-        default: "\(count) fotos"
-        }
+    /// "8 fotos e 1 vídeo", "2 vídeos", "Vazio".
+    static func countText(_ refs: [AttachmentRef]) -> String {
+        let videos = refs.count(where: \.isVideo), photos = refs.count - videos
+        let parts = [photos == 0 ? nil : photos == 1 ? "1 foto" : "\(photos) fotos",
+                     videos == 0 ? nil : videos == 1 ? "1 vídeo" : "\(videos) vídeos"].compactMap { $0 }
+        return parts.isEmpty ? "Vazio" : parts.joined(separator: " e ")
     }
 
     /// "9 fotos · 74 MB".
     static func summary(of album: VaultItem) -> String {
-        guard !album.attachments.isEmpty else { return "Nenhuma foto" }
-        return "\(countText(album.attachments.count)) · \(AttachmentFormatting.size(album.attachments.reduce(0) { $0 + $1.size }))"
+        guard !album.attachments.isEmpty else { return "Nenhuma foto ou vídeo" }
+        return "\(countText(album.attachments)) · \(AttachmentFormatting.size(album.attachments.reduce(0) { $0 + $1.size }))"
     }
 
-    static let notAPhotoMessage = "não é uma foto. Por enquanto, os álbuns guardam só fotos."
+    static let notMediaMessage = "não é uma foto nem um vídeo que este aparelho consiga abrir."
 }

@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import FreedomCore
@@ -187,6 +188,68 @@ struct MediaTests {
         #expect(MediaLibrary.months([open, secret], includingSensitive: true, calendar: calendar).count == 3)
         #expect(ItemFormatting.subtitle(of: secret) == "Conteúdo oculto")
         #expect(ItemFormatting.subtitle(of: open) == "3 fotos")
+    }
+
+    @Test func videoHasACoverAndADurationAndPlaysFromMemory() async throws {
+        let file = try await DemoVault.sampleVideo(seconds: 2)
+        defer { MediaTemporary.remove(file) }
+        let preview = try #require(await MediaVideo.preview(of: file))
+        #expect(abs((preview.duration ?? 0) - 2) < 0.2)
+        #expect(MediaImage.decode(preview.jpeg, maximumSide: 480) != nil)
+
+        let (session, _) = try await unlocked()
+        let album = album()
+        try session.save(album)
+        let data = try Data(contentsOf: file)
+        let ref = try await session.addAttachment(to: album.id, fileName: "clipe.mov", contentType: "com.apple.quicktime-movie",
+                                                  data: data, preview: preview)
+        #expect(ref.isVideo && ref.durationText == "0:02")
+        #expect(await session.thumbnail(for: ref) != nil)
+
+        // Decrypted bytes only: the original file is gone, so anything read comes from memory.
+        MediaTemporary.remove(file)
+        let video = MemoryVideo(data: try await session.attachmentData(ref), contentType: ref.contentType)
+        #expect(try await video.asset.load(.isPlayable))
+        #expect(await MediaVideo.preview(of: video.asset)?.duration == preview.duration)
+    }
+
+    @Test func reducedVideoFitsTheLimitOrIsRefused() async throws {
+        let file = try await DemoVault.sampleVideo(seconds: 3, side: 1280)
+        defer { MediaTemporary.remove(file) }
+        let original = MediaVideo.fileSize(file)
+        let limit = max(original / 2, 40_000)
+        let reduced = try await MediaVideo.reduce(file, limit: limit)
+        #expect(MediaVideo.fileSize(reduced) <= limit)
+        #expect(abs((await MediaVideo.preview(of: reduced)?.duration ?? 0) - 3) < 0.3) // whole, not cut
+        MediaTemporary.remove(reduced)
+
+        await #expect(throws: MediaVideo.VideoError.self) { _ = try await MediaVideo.reduce(file, limit: 100) }
+        #expect(FileManager.default.fileExists(atPath: file.path)) // the source is never touched
+    }
+
+    @Test func workingCopiesAreDeletedButNeverTheUsersFile() throws {
+        let mine = FileManager.default.temporaryDirectory.appending(path: "meu-\(UUID().uuidString).mov")
+        try Data("x".utf8).write(to: mine)
+        defer { try? FileManager.default.removeItem(at: mine) }
+        let copy = try MediaTemporary.copy(mine)
+        MediaTemporary.remove(mine)
+        MediaTemporary.remove(copy)
+        #expect(FileManager.default.fileExists(atPath: mine.path))
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test func wordingAndFilterTellPhotosFromVideos() {
+        let photo = AttachmentRef(fileName: "a.heic", contentType: "public.heic", size: 1)
+        let video = AttachmentRef(fileName: "b.mp4", contentType: "public.mpeg-4", size: 1, duration: 3_725)
+        #expect(MediaLibrary.countText([photo, photo, video]) == "2 fotos e 1 vídeo")
+        #expect(MediaLibrary.countText([video]) == "1 vídeo")
+        #expect(MediaLibrary.countText([]) == "Vazio")
+        #expect(video.durationText == "1:02:05")
+        #expect(photo.durationText == nil)
+        var item = album()
+        item.attachments = [photo, video]
+        let videos = MediaLibrary.months([item], includingSensitive: false, filter: .videos).flatMap(\.entries)
+        #expect(videos.map(\.ref) == [video])
     }
 
     @Test func draftKeepsTitleNotesAndPhotos() {

@@ -568,6 +568,9 @@ final class VaultSession {
         if now.timeIntervalSince(mediaLastUsed) >= Self.mediaIdleLimit { closeMedia() }
     }
 
+    /// Something is being watched: do not close for lack of use.
+    func keepMediaOpen() { mediaLastUsed = .now }
+
     /// True for an album's photo while Mídias are closed. Files attached to logins, notes and cards are not affected.
     private func isClosedMedia(_ ref: AttachmentRef) -> Bool {
         if mediaIsOpen { return false }
@@ -585,7 +588,7 @@ final class VaultSession {
         guard data.count <= AttachmentRef.maximumSize else { throw FreedomCoreError.attachmentTooLarge }
         mediaLastUsed = .now // a long import does not close Mídias
         let ref = AttachmentRef(fileName: fileName, contentType: contentType, size: data.count, createdAt: now,
-                                thumbnailID: preview.map { _ in UUID() }, capturedAt: preview?.capturedAt)
+                                thumbnailID: preview.map { _ in UUID() }, capturedAt: preview?.capturedAt, duration: preview?.duration)
         let (sealed, sealedPreview) = try await Task.detached(priority: .userInitiated) {
             let small: Data? = if let id = ref.thumbnailID, let preview { try vault.sealAttachment(preview.jpeg, id: id) } else { nil }
             return (try vault.sealAttachment(data, id: ref.id), small)
@@ -619,7 +622,7 @@ final class VaultSession {
         if let cached = thumbnails.object(forKey: ref.id as NSUUID) { return cached }
         var data: Data?
         if let id = ref.thumbnailID { data = try? await openFile(id) }
-        if data == nil, storage.hasAttachment(ref.id) { data = try? await openFile(ref.id) }
+        if data == nil, !ref.isVideo, storage.hasAttachment(ref.id) { data = try? await openFile(ref.id) }
         guard let data else { return nil }
         let image = await Task.detached(priority: .userInitiated) {
             MediaImage.decode(data, maximumSide: MediaImage.previewSide)

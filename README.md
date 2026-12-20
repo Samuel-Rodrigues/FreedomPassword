@@ -38,7 +38,7 @@ Requires **macOS 14 (Sonoma) or later**. Sync uses the iCloud account signed in 
 - **Vault backup** (File › Backup do cofre…): export an encrypted copy to keep outside iCloud and restore missing items from it.
 - **Attachments**: photos, PDFs and files up to 50 MB in any item, encrypted and synced through iCloud (each device downloads only what it opens); scan documents on iPhone.
 - **Documents** (Documentos): driver's license, ID, passport and more, with expiry warnings and attached photos or PDFs.
-- **Albums** (Mídias): encrypted photo albums with a gallery by month and a full-screen viewer; sensitive albums stay hidden until Touch ID or Face ID.
+- **Albums** (Mídias): encrypted photo and video albums with a gallery by month and a full-screen viewer; sensitive albums stay hidden until Touch ID or Face ID.
 - **Cofres (vault groups)**: sort items into groups (Personal, Work, Family…) with a name, color and symbol, and view one at a time or all together. Everything stays in the same encrypted iCloud vault.
 - **Passkeys**: create and use passkeys through AutoFill on Mac and iPhone; they live inside the login, encrypted, and sync through iCloud.
 - **Chrome extension** (also Brave, Edge, Arc): fills logins from the toolbar or a shield in login fields, shows 2FA codes, generates passwords and offers to save new logins. The vault stays in the Mac app. See `ChromeExtension/README.md`.

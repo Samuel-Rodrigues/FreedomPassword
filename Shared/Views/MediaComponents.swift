@@ -26,6 +26,8 @@ struct MediaThumbnail: View {
             .overlay {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
+                } else if failed && ref.isVideo {
+                    Image(systemName: "video").foregroundStyle(.secondary)
                 } else if failed {
                     Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary)
                 }
@@ -143,12 +145,33 @@ struct MediaGrid: View {
                 Button { open(entry) } label: {
                     MediaThumbnail(ref: entry.ref)
                         .aspectRatio(1, contentMode: .fit)
+                        .overlay(alignment: .bottomTrailing) { VideoBadge(ref: entry.ref) }
                         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(entry.ref.fileName), \(entry.date.formatted(date: .long, time: .omitted))")
-                .accessibilityHint("Abre a foto")
+                .accessibilityLabel("\(entry.ref.isVideo ? "Vídeo, " : "")\(entry.ref.fileName), \(entry.date.formatted(date: .long, time: .omitted))")
+                .accessibilityHint(entry.ref.isVideo ? "Abre o vídeo" : "Abre a foto")
             }
+        }
+    }
+}
+
+/// "▶ 0:38" on a video's cover.
+struct VideoBadge: View {
+    let ref: AttachmentRef
+
+    var body: some View {
+        if ref.isVideo {
+            HStack(spacing: 3) {
+                Image(systemName: "play.fill").font(.system(size: 8))
+                if let text = ref.durationText { Text(text).font(.caption2.weight(.semibold)).monospacedDigit() }
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 3)
+            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 5))
+            .padding(5)
+            .accessibilityHidden(true)
         }
     }
 }

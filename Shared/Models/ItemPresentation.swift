@@ -75,7 +75,7 @@ nonisolated enum ItemFormatting {
         case .vaultGroup:
             return ""
         case .mediaAlbum:
-            return item.requiresConfirmation ? "Conteúdo oculto" : MediaLibrary.countText(item.attachments.count)
+            return item.requiresConfirmation ? "Conteúdo oculto" : MediaLibrary.countText(item.attachments)
         case .document(let document):
             // The type and the dates are no secret; the number is, so it never shows here.
             // A warning stands alone, so a long type name cannot cut it off.

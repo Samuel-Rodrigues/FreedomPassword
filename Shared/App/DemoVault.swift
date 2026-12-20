@@ -1,4 +1,5 @@
 #if DEBUG
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -104,7 +105,51 @@ enum DemoVault {
                 try await session.addAttachment(to: album.id, fileName: "Foto \(index + 1).png", contentType: "public.png",
                                                 data: data, preview: preview)
             }
+            if title == "Viagem Nordeste", let clip = try? await sampleVideo(seconds: 8) {
+                defer { MediaTemporary.remove(clip) }
+                let cover = await MediaVideo.preview(of: clip).map {
+                    MediaImage.Preview(jpeg: $0.jpeg, capturedAt: .now, duration: $0.duration)
+                }
+                try await session.addAttachment(to: album.id, fileName: "Pôr do sol.mov", contentType: "com.apple.quicktime-movie",
+                                                data: Data(contentsOf: clip), preview: cover)
+            }
         }
+    }
+
+    /// A short clip: the sun crosses the sky. Also used by the tests.
+    static func sampleVideo(seconds: Int = 4, side: Int = 480) async throws -> URL {
+        let url = try MediaTemporary.newFile(extension: "mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB,
+            kCVPixelBufferWidthKey as String: side, kCVPixelBufferHeightKey as String: side])
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<(seconds * 10) {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            var buffer: CVPixelBuffer?
+            if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) }
+            guard let buffer else { throw CocoaError(.fileWriteUnknown) }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: side, height: side, bitsPerComponent: 8,
+                                    bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)
+            context?.setFillColor(CGColor(red: 0.15, green: 0.35, blue: 0.6, alpha: 1))
+            context?.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            context?.setFillColor(CGColor(red: 1, green: 0.85, blue: 0.45, alpha: 1))
+            context?.fillEllipse(in: CGRect(x: frame * side / (seconds * 10), y: side / 2, width: side / 5, height: side / 5))
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)) else {
+                throw writer.error ?? CocoaError(.fileWriteUnknown)
+            }
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: CMTimeValue(seconds), timescale: 1))
+        await writer.finishWriting()
+        return url
     }
 
     /// Sky, sun and hills in a given hue.

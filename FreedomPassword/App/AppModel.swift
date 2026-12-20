@@ -56,6 +56,7 @@ final class AppModel {
     func start() async {
         guard !started else { return }
         started = true
+        MediaTemporary.removeAll() // left by a video that was being added when the app closed
         UserDefaults.standard.register(defaults: SettingsKey.defaults)
         windowPrivacy.start()
         let monitor = AutoLockMonitor { [weak self] reason in

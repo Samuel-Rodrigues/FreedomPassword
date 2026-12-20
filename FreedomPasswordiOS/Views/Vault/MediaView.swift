@@ -14,6 +14,7 @@ struct MediaView: View {
     @State private var editor: EditorRequest?
     @State private var viewer: MediaViewerRequest?
     @State private var showsSensitive = false
+    @State private var filter = MediaFilter.all
 
     private var albums: [VaultItem] {
         ItemQuery.results(session.scopedItems, selection: .kind(.mediaAlbum), search: search, order: .modified)
@@ -112,15 +113,30 @@ struct MediaView: View {
     }
 
     private var gallery: some View {
-        let months = MediaLibrary.months(albums, includingSensitive: showsSensitive)
+        let months = MediaLibrary.months(albums, includingSensitive: showsSensitive, filter: filter)
         let entries = months.flatMap(\.entries)
         let hidden = albums.count { $0.requiresConfirmation }
         return LazyVStack(alignment: .leading, spacing: Spacing.lg) {
+            // Only once there is a video: before that there is nothing to choose.
+            if albums.contains(where: { $0.attachments.contains(where: \.isVideo) }) || filter != .all {
+                HStack(spacing: Spacing.sm) {
+                    ForEach(MediaFilter.allCases, id: \.self) { option in
+                        Button(option.title) { filter = option }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .tint(filter == option ? Color.fpAccentText : .secondary)
+                            .fontWeight(filter == option ? .semibold : .regular)
+                            .accessibilityAddTraits(filter == option ? .isSelected : [])
+                            .frame(minHeight: 44)
+                    }
+                }
+                .padding(.horizontal, Spacing.lg)
+            }
             ForEach(months) { month in
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
                         Text(month.title).font(.headline).accessibilityAddTraits(.isHeader)
-                        Text(MediaLibrary.countText(month.entries.count)).font(.footnote).foregroundStyle(.secondary)
+                        Text(MediaLibrary.countText(month.entries.map(\.ref))).font(.footnote).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, Spacing.lg)
                     MediaGrid(entries: month.entries, columns: MediaAlbumView.columns, spacing: 2, cornerRadius: 0) { entry in
@@ -129,7 +145,7 @@ struct MediaView: View {
                 }
             }
             if months.isEmpty {
-                Text("Nenhuma foto para mostrar.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 60)
+                Text(filter == .videos ? "Nenhum vídeo para mostrar." : "Nenhuma foto para mostrar.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 60)
             }
             if hidden > 0 { sensitiveNote(hidden) }
         }
@@ -165,7 +181,7 @@ struct MediaView: View {
             ContentUnavailableView {
                 Label("Nenhum álbum ainda", systemImage: ItemKind.mediaAlbum.symbolName)
             } description: {
-                Text("Guarde fotos criptografadas no cofre, separadas por álbum.")
+                Text("Guarde fotos e vídeos criptografados no cofre, separados por álbum.")
             } actions: {
                 Button("Novo álbum") { editor = .new(.mediaAlbum) }
             }
@@ -194,8 +210,28 @@ struct MediaAlbumView: View {
     @State private var progress: (done: Int, total: Int)?
     @State private var errors: [String] = []
 
-    /// A photo still to be read, so a large selection is not all in memory at once.
-    private typealias Pending = (name: String, type: String, read: () async -> Data?)
+    /// A video over the limit, waiting for the user's choice; `url` is a working copy.
+    @State private var oversized: [Oversized] = []
+    @State private var reducing: (name: String, fraction: Double)?
+
+    private struct Oversized {
+        let name: String
+        let url: URL
+        let preview: MediaImage.Preview
+    }
+
+    /// Something still to be read, so a large selection is not all in memory at once.
+    private struct Pending {
+        let name: String
+        let type: String
+        let source: Source
+
+        enum Source {
+            case photo(() async -> Data?)
+            /// Gives a working copy in `MediaTemporary`.
+            case video(() async -> URL?)
+        }
+    }
 
     var body: some View {
         if let album = session.item(id: albumID), case .mediaAlbum(let content) = album.content {
@@ -212,33 +248,58 @@ struct MediaAlbumView: View {
             .navigationTitle(album.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if session.mediaIsOpen { toolbar(album) } }
-            .onChange(of: session.mediaIsOpen) { _, _ in isRevealed = false }
+            .onChange(of: session.mediaIsOpen) { _, _ in
+                isRevealed = false
+                discardOversized()
+            }
+            .alert(oversized.count == 1 ? "O vídeo passa de 50 MB" : "\(oversized.count) vídeos passam de 50 MB",
+                   isPresented: Binding(get: { !oversized.isEmpty && reducing == nil }, set: { _ in })) {
+                Button("Reduzir qualidade") { reduceOversized() }
+                Button("Não adicionar", role: .cancel) { discardOversized() }
+            } message: {
+                Text(oversized.map { "\($0.name): \(AttachmentFormatting.size(MediaVideo.fileSize($0.url)))" }.joined(separator: "\n")
+                     + "\n\nA cópia no cofre fica menor. O original no app Fotos não muda.")
+            }
             .sheet(item: $editing) { request in ItemEditorView(request: request) { try session.save($0) } }
             .fullScreenCover(item: $viewer) { MediaViewer(request: $0) }
-            .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images, preferredItemEncoding: .current)
+            .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .any(of: [.images, .videos]),
+                          preferredItemEncoding: .current)
             .onChange(of: photos) { _, picked in
                 guard !picked.isEmpty else { return }
                 photos = []
                 add(picked.enumerated().map { index, item in
+                    // A Live Photo also carries a movie: it is kept as a photo.
+                    if !item.supportedContentTypes.contains(where: { $0.conforms(to: .image) }),
+                       let type = item.supportedContentTypes.first(where: { $0.conforms(to: .movie) }) {
+                        return Pending(name: "Vídeo \(Self.stamp()) \(index + 1).\(type.preferredFilenameExtension ?? "mov")",
+                                       type: type.identifier,
+                                       source: .video { try? await item.loadTransferable(type: PickedVideo.self)?.url })
+                    }
                     let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .jpeg
-                    return ("Foto \(Self.stamp()) \(index + 1).\(type.preferredFilenameExtension ?? "jpg")", type.identifier,
-                            { try? await item.loadTransferable(type: Data.self) })
+                    return Pending(name: "Foto \(Self.stamp()) \(index + 1).\(type.preferredFilenameExtension ?? "jpg")",
+                                   type: type.identifier, source: .photo { try? await item.loadTransferable(type: Data.self) })
                 })
             }
-            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result {
-                    add(urls.map { url in (url.lastPathComponent, AttachmentFormatting.contentType(for: url), {
-                        let scoped = url.startAccessingSecurityScopedResource()
-                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                        return try? Data(contentsOf: url)
-                    }) })
+                    add(urls.map { url in
+                        let type = AttachmentFormatting.contentType(for: url)
+                        let isVideo = UTType(type)?.conforms(to: .movie) == true
+                        return Pending(name: url.lastPathComponent, type: type, source: isVideo
+                            ? .video { Self.reading(url) { try MediaTemporary.copy($0) } }
+                            : .photo { Self.reading(url) { try Data(contentsOf: $0) } })
+                    })
                 }
             }
             .fullScreenCover(isPresented: $takingPhoto) {
-                CameraPicker { image in
+                CameraPicker(done: { image in
                     takingPhoto = false
                     if let image { addImages([image], name: "Foto") }
-                }
+                }, recorded: { url in
+                    takingPhoto = false
+                    add([Pending(name: "Vídeo \(Self.stamp()).\(url.pathExtension)", type: AttachmentFormatting.contentType(for: url),
+                                 source: .video { url })])
+                })
                 .ignoresSafeArea()
             }
             .fullScreenCover(isPresented: $scanning) {
@@ -292,14 +353,20 @@ struct MediaAlbumView: View {
                     }
                     .padding(.horizontal, Spacing.lg)
                 }
+                if let reducing {
+                    ProgressView(value: reducing.fraction) {
+                        Text("Reduzindo a qualidade do vídeo… \(Int(reducing.fraction * 100))%").font(.subheadline).monospacedDigit()
+                    }
+                    .padding(.horizontal, Spacing.lg)
+                }
                 ForEach(errors, id: \.self) { InlineError(message: $0).padding(.horizontal, Spacing.lg) }
-                if entries.isEmpty && progress == nil {
+                if entries.isEmpty && progress == nil && reducing == nil {
                     ContentUnavailableView {
-                        Label("Nenhuma foto ainda", systemImage: "photo")
+                        Label("Nenhuma foto ou vídeo ainda", systemImage: "photo")
                     } description: {
-                        Text("Até 50 MB por foto. Os originais continuam no app Fotos.")
+                        Text("Até 50 MB por arquivo. Os originais continuam no app Fotos.")
                     } actions: {
-                        if !album.isInTrash { Menu("Adicionar fotos") { addMenu } }
+                        if !album.isInTrash { Menu("Adicionar fotos ou vídeos") { addMenu } }
                     }
                 } else {
                     MediaGrid(entries: entries, columns: Self.columns, spacing: 2, cornerRadius: 0) { entry in
@@ -326,8 +393,8 @@ struct MediaAlbumView: View {
         if !album.isInTrash {
             if !album.requiresConfirmation || isRevealed {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu { addMenu } label: { Label("Adicionar fotos", systemImage: "plus") }
-                        .disabled(progress != nil)
+                    Menu { addMenu } label: { Label("Adicionar fotos ou vídeos", systemImage: "plus") }
+                        .disabled(progress != nil || reducing != nil)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -352,7 +419,7 @@ struct MediaAlbumView: View {
         Section("Os originais continuam no app Fotos") {
             Button { choosingPhotos = true } label: { Label("Escolher do Fotos", systemImage: "photo.on.rectangle") }
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button { takingPhoto = true } label: { Label("Tirar foto", systemImage: "camera") }
+                Button { takingPhoto = true } label: { Label("Tirar foto ou gravar vídeo", systemImage: "camera") }
             }
             if VNDocumentCameraViewController.isSupported {
                 Button { scanning = true } label: { Label("Escanear documento", systemImage: "doc.viewfinder") }
@@ -371,8 +438,15 @@ struct MediaAlbumView: View {
 
     private func addImages(_ images: [UIImage], name: String) {
         add(images.enumerated().map { index, image in
-            ("\(name) \(Self.stamp()) \(index + 1).jpg", UTType.jpeg.identifier, { image.jpegData(compressionQuality: 0.9) })
+            Pending(name: "\(name) \(Self.stamp()) \(index + 1).jpg", type: UTType.jpeg.identifier,
+                    source: .photo { image.jpegData(compressionQuality: 0.9) })
         })
+    }
+
+    private static func reading<T>(_ url: URL, _ body: (URL) throws -> T) -> T? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try? body(url)
     }
 
     private func add(_ pending: [Pending]) {
@@ -380,29 +454,99 @@ struct MediaAlbumView: View {
         errors = []
         progress = (0, pending.count)
         Task {
-            for (index, photo) in pending.enumerated() {
+            var waiting: [Oversized] = []
+            for (index, item) in pending.enumerated() {
                 progress = (index, pending.count)
-                do {
-                    guard let data = await photo.read() else {
-                        errors.append("Não foi possível ler “\(photo.name)”.")
-                        continue
-                    }
-                    guard data.count <= AttachmentRef.maximumSize else {
-                        errors.append("“\(photo.name)” tem \(AttachmentFormatting.size(data.count)): \(AttachmentFormatting.tooLargeMessage)")
-                        continue
-                    }
-                    guard let preview = await Task.detached(operation: { MediaImage.preview(of: data) }).value else {
-                        errors.append("“\(photo.name)” \(MediaLibrary.notAPhotoMessage)")
-                        continue
-                    }
-                    try await session.addAttachment(to: albumID, fileName: photo.name, contentType: photo.type,
-                                                    data: data, preview: preview)
-                } catch {
-                    errors.append("“\(photo.name)” não foi adicionada: \(error.localizedDescription)")
+                switch item.source {
+                case .photo(let read): await addPhoto(item, data: await read())
+                case .video(let file):
+                    if let large = await addVideo(item, url: await file()) { waiting.append(large) }
                 }
             }
             progress = nil
+            oversized = waiting
         }
+    }
+
+    private func addPhoto(_ photo: Pending, data: Data?) async {
+        guard let data else {
+            errors.append("Não foi possível ler “\(photo.name)”.")
+            return
+        }
+        guard data.count <= AttachmentRef.maximumSize else {
+            errors.append("“\(photo.name)” tem \(AttachmentFormatting.size(data.count)): \(AttachmentFormatting.tooLargeMessage)")
+            return
+        }
+        guard let preview = await Task.detached(operation: { MediaImage.preview(of: data) }).value else {
+            errors.append("“\(photo.name)” \(MediaLibrary.notMediaMessage)")
+            return
+        }
+        await store(data, name: photo.name, type: photo.type, preview: preview)
+    }
+
+    /// Adds the video and deletes its working copy; one over the limit comes back, to ask about it.
+    private func addVideo(_ video: Pending, url: URL?) async -> Oversized? {
+        guard let url else {
+            errors.append("Não foi possível ler “\(video.name)”.")
+            return nil
+        }
+        guard let preview = await MediaVideo.preview(of: url) else {
+            errors.append("“\(video.name)” \(MediaLibrary.notMediaMessage)")
+            MediaTemporary.remove(url)
+            return nil
+        }
+        if MediaVideo.fileSize(url) > AttachmentRef.maximumSize { return Oversized(name: video.name, url: url, preview: preview) }
+        await storeVideo(url, name: video.name, type: video.type, preview: preview)
+        return nil
+    }
+
+    private func storeVideo(_ url: URL, name: String, type: String, preview: MediaImage.Preview) async {
+        defer { MediaTemporary.remove(url) }
+        guard let data = await Task.detached(operation: { try? Data(contentsOf: url) }).value else {
+            errors.append("Não foi possível ler “\(name)”.")
+            return
+        }
+        await store(data, name: name, type: type, preview: preview)
+    }
+
+    private func store(_ data: Data, name: String, type: String, preview: MediaImage.Preview) async {
+        do {
+            try await session.addAttachment(to: albumID, fileName: name, contentType: type, data: data, preview: preview)
+        } catch {
+            errors.append("“\(name)” não foi adicionado: \(error.localizedDescription)")
+        }
+    }
+
+    private func reduceOversized() {
+        let videos = oversized
+        guard let first = videos.first else { return }
+        reducing = (first.name, 0)
+        oversized = []
+        Task {
+            for video in videos {
+                reducing = (video.name, 0)
+                do {
+                    let reduced = try await MediaVideo.reduce(video.url) { fraction in
+                        Task { @MainActor in
+                            guard reducing != nil else { return }
+                            reducing = (video.name, fraction)
+                            session.keepMediaOpen()
+                        }
+                    }
+                    let name = (video.name as NSString).deletingPathExtension + ".mp4"
+                    await storeVideo(reduced, name: name, type: UTType.mpeg4Movie.identifier, preview: video.preview)
+                } catch {
+                    errors.append("“\(video.name)”: \(error.localizedDescription)")
+                }
+                MediaTemporary.remove(video.url)
+            }
+            reducing = nil
+        }
+    }
+
+    private func discardOversized() {
+        oversized.forEach { MediaTemporary.remove($0.url) }
+        oversized = []
     }
 
     private static func stamp() -> String {
@@ -440,8 +584,14 @@ struct MediaViewer: View {
             VStack(spacing: 0) {
                 TabView(selection: $current) {
                     ForEach(entries) { entry in
-                        MediaPhotoLoader(ref: entry.ref) { image in
-                            ZoomablePhoto(image: image, name: entry.ref.fileName)
+                        Group {
+                            if entry.ref.isVideo {
+                                MediaVideoPlayer(ref: entry.ref, isActive: entry.id == current)
+                            } else {
+                                MediaPhotoLoader(ref: entry.ref) { image in
+                                    ZoomablePhoto(image: image, name: entry.ref.fileName)
+                                }
+                            }
                         }
                         .tag(entry.id)
                     }
@@ -472,9 +622,9 @@ struct MediaViewer: View {
         .task(id: current) { await prepareSharing() }
         .onChange(of: session.mediaIsOpen) { _, open in if !open { dismiss() } }
         .confirmationDialog("Apagar “\(entry?.ref.fileName ?? "")”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Apagar foto", role: .destructive, action: delete)
+            Button(entry?.ref.isVideo == true ? "Apagar vídeo" : "Apagar foto", role: .destructive, action: delete)
         } message: {
-            Text("A foto sai do cofre em todos os aparelhos e não passa por Itens apagados.")
+            Text("O arquivo sai do cofre em todos os aparelhos e não passa por Itens apagados.")
         }
     }
 
@@ -489,11 +639,11 @@ struct MediaViewer: View {
                 icon("square.and.arrow.up").foregroundStyle(.tertiary).accessibilityHidden(true)
             }
             Spacer()
-            step("chevron.left", "Foto anterior", -1)
-            step("chevron.right", "Próxima foto", 1)
+            step("chevron.left", "Anterior", -1)
+            step("chevron.right", "Próxima", 1)
             Spacer()
             Button(role: .destructive) { confirmDelete = true } label: { icon("trash") }
-                .accessibilityLabel("Apagar foto")
+                .accessibilityLabel(entry?.ref.isVideo == true ? "Apagar vídeo" : "Apagar foto")
                 .disabled(!canDelete)
         }
         .padding(.horizontal, Spacing.lg)
@@ -586,15 +736,21 @@ private struct ZoomablePhoto: UIViewRepresentable {
     }
 }
 
-/// The system camera for one photo; it goes straight to the vault, not to the Photos library.
+/// The system camera for one photo (or one video, with `recorded`); it goes straight to the vault, not to the Photos
+/// library. `recorded` gets a working copy in `MediaTemporary`.
 struct CameraPicker: UIViewControllerRepresentable {
     let done: (UIImage?) -> Void
+    var recorded: ((URL) -> Void)?
 
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+    func makeCoordinator() -> Coordinator { Coordinator(done: done, recorded: recorded) }
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
+        if recorded != nil {
+            picker.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+            picker.videoQuality = .typeHigh
+        }
         picker.delegate = context.coordinator
         return picker
     }
@@ -603,13 +759,21 @@ struct CameraPicker: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let done: (UIImage?) -> Void
+        let recorded: ((URL) -> Void)?
 
-        init(done: @escaping (UIImage?) -> Void) {
+        init(done: @escaping (UIImage?) -> Void, recorded: ((URL) -> Void)?) {
             self.done = done
+            self.recorded = recorded
         }
 
         func imagePickerController(_ picker: UIImagePickerController,
                                    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let recorded, let url = info[.mediaURL] as? URL {
+                let copy = try? MediaTemporary.copy(url)
+                try? FileManager.default.removeItem(at: url) // the camera's own temporary file
+                if let copy { recorded(copy) } else { done(nil) }
+                return
+            }
             done(info[.originalImage] as? UIImage)
         }
 

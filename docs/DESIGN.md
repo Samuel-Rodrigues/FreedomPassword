@@ -545,7 +545,7 @@ iPhone, `List` + `navigationDestination` (stack SwiftUI), rótulos visíveis no 
 4. **iPhone — gerenciar cofres:** lista (tocar edita, deslizar apaga), "Novo cofre", seção "Sem cofre" com "Mover os N
    itens sem cofre…", e a folha de apagar com as três escolhas.
 
-## 20. Mídias (álbuns de fotos e vídeos) — parte 1 (fotos) na 0.11; vídeos na parte 2
+## 20. Mídias (álbuns de fotos e vídeos) — fotos na 0.11, vídeos na 0.13
 
 Prévia: quadro "Freedom Password — layouts", linha "Mídias" (8 telas, com desenhos no lugar das fotos). Skill UI UX Pro
 Max: miniaturas em vez de originais na grade, carregamento sob demanda com espaço reservado, setas além do deslizar,
@@ -573,6 +573,16 @@ alvos de 44 pt, nada só por arrastar, erro junto do arquivo.
 - Trancadas, as listas "Todos" e Favoritos mostram só o título e a quantidade de fotos, com
   cadeado no lugar da capa.
 - É uma checagem do app: os arquivos continuam cifrados com a chave do cofre, não com uma segunda chave.
+
+### 20.4 Vídeos (0.13)
+- Mesmos álbuns, mesmo limite de 50 MB. A grade mostra a capa com a duração; a Galeria ganha Tudo / Fotos / Vídeos quando há
+  algum vídeo.
+- **Reduzir qualidade:** acima de 50 MB, o app oferece uma cópia MP4 menor, na melhor qualidade que couber (de 1080p para
+  baixo). O original não muda. Se nem a menor couber, o vídeo é recusado.
+- **Reprodução direto da memória**, sem tela cheia flutuante, sem outra tela (AirPlay) e sem aparecer na tela bloqueada.
+- **Cópias de trabalho:** ao *adicionar*, o sistema entrega o vídeo como arquivo e a redução grava outro; ficam numa pasta
+  temporária do app e são apagados em seguida (e ao abrir o app). O que sai do cofre nunca vai para o disco.
+- iPhone: "Tirar foto ou gravar vídeo" pede o microfone na primeira gravação.
 
 ### 20.2 Telas
 1. **Mac — álbum:** três colunas; a lista mostra a capa, o detalhe mostra a grade e "Adicionar fotos…".

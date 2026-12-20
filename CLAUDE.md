@@ -295,7 +295,15 @@ scripts/instalar.sh --abrir
   reler a zona inteira uma vez, para trazer os grupos que uma 0.9 do mesmo aparelho pulou.
 - Demo: `-debugDemoVault YES` cria "Pessoal" e "Trabalho"; `-debugScope Trabalho` abre com esse cofre escolhido.
 
-## Mídias (0.11, parte 1: fotos)
+## Vídeos nas Mídias (0.13)
+- `Shared/Services/MediaVideo.swift`: `preview` (capa, data, duração), `reduce` (`AVAssetExportSession`, do melhor preset para o
+  pior até caber), `MemoryVideo` (`AVAssetResourceLoader` servindo os bytes decifrados da memória; mantenha-o vivo enquanto o
+  player existir) e `MediaTemporary` (cópias de trabalho só ao adicionar; `remove` só apaga dentro da própria pasta).
+- `AttachmentRef.duration`; `isVideo`/`durationText` em `MediaLibrary.swift`. `MediaVideoPlayer` usa `AVPlayerView` /
+  `AVPlayerViewController` sem PiP nem "Reproduzindo"; assistir chama `keepMediaOpen`.
+- Demo: "Viagem Nordeste" tem um vídeo gerado; `-debugMediaSheet video` abre nele.
+
+## Mídias (0.11: fotos)
 - Álbum = `VaultItem` com conteúdo `.mediaAlbum(MediaAlbum)` (título, notas); as fotos são os anexos do item. Sem esquema
   novo no CloudKit. Versões antigas descartam o registro: `fullFetchLevel` 2 relê a zona uma vez.
 - `AttachmentRef.thumbnailID`: miniatura JPEG (480 px) cifrada como um arquivo próprio em `Anexos/` e na zona de anexos;

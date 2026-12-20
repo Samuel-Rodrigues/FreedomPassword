@@ -29,7 +29,8 @@ O app só se conecta a dois lugares:
 ## Câmera, Face ID e fotos
 
 - **Câmera:** usada só quando você pede, para ler QR codes (Chave Secreta e verificação em duas etapas), escanear
-  documentos e tirar fotos para guardar. Nada é gravado fora do cofre criptografado.
+  documentos, tirar fotos e gravar vídeos para guardar. O microfone só é usado enquanto você grava um vídeo. O resultado
+  vai para o cofre criptografado; um vídeo passa por um arquivo temporário do app, apagado assim que entra no cofre.
 - **Face ID:** o reconhecimento é feito pelo próprio iPhone; o app só recebe a resposta "autorizado" ou "não autorizado".
 - **Fotos e arquivos:** só os que você escolher para guardar, e eles vão criptografados para o cofre.
 

@@ -5,10 +5,12 @@ import UniformTypeIdentifiers
 
 /// Photo decoding with ImageIO, from memory to memory (nothing decrypted touches the disk). Call off the main thread.
 nonisolated enum MediaImage {
-    /// The small version of a photo, shown in grids.
+    /// The small version of a photo or the cover of a video, shown in grids.
     struct Preview: Sendable {
         let jpeg: Data
         let capturedAt: Date?
+        /// Videos only, in seconds.
+        var duration: Double?
     }
 
     /// Longest side of a preview, in pixels.
@@ -19,12 +21,15 @@ nonisolated enum MediaImage {
     /// nil when the data is not an image this system can read.
     static func preview(of data: Data) -> Preview? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = decode(source, maximumSide: previewSide) else { return nil }
+              let image = decode(source, maximumSide: previewSide), let jpeg = jpeg(image) else { return nil }
+        return Preview(jpeg: jpeg, capturedAt: captureDate(source))
+    }
+
+    static func jpeg(_ image: CGImage) -> Data? {
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return Preview(jpeg: output as Data, capturedAt: captureDate(source))
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 
     static func decode(_ data: Data, maximumSide: Int) -> CGImage? {
