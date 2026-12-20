@@ -20,9 +20,39 @@ struct MediaView: View {
     }
 
     var body: some View {
-        @Bindable var session = session
         NavigationStack(path: $path) {
-            ScrollView {
+            Group {
+                if session.mediaIsOpen { library } else { MediaLockView() }
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle(session.groups.isEmpty || !session.mediaIsOpen ? "Mídias"
+                                : "Mídias · \(ScopePresentation(session.effectiveScope, session: session).title)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if session.mediaIsOpen {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { session.closeMedia() } label: { Label("Trancar Mídias", systemImage: "lock") }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { editor = .new(.mediaAlbum) } label: { Label("Novo álbum", systemImage: "plus") }
+                    }
+                }
+            }
+            .navigationDestination(for: UUID.self) { MediaAlbumView(albumID: $0) }
+            .sheet(item: $editor) { request in
+                ItemEditorView(request: request) { item in
+                    try session.save(item)
+                    path = [item.id]
+                }
+            }
+            .fullScreenCover(item: $viewer) { MediaViewer(request: $0) }
+            .onChange(of: session.mediaIsOpen) { _, _ in showsSensitive = false }
+        }
+    }
+
+    private var library: some View {
+        @Bindable var session = session
+        return ScrollView {
                 Picker("Ver como", selection: $mode) {
                     ForEach(MediaMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -37,10 +67,6 @@ struct MediaView: View {
                     gallery
                 }
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(session.groups.isEmpty ? "Mídias"
-                                : "Mídias · \(ScopePresentation(session.effectiveScope, session: session).title)")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbarTitleMenu {
                 if !session.groups.isEmpty {
                     Picker("Cofre", selection: $session.scope) {
@@ -53,21 +79,7 @@ struct MediaView: View {
                     }
                 }
             }
-            .searchable(text: $search, prompt: "Buscar álbum")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { editor = .new(.mediaAlbum) } label: { Label("Novo álbum", systemImage: "plus") }
-                }
-            }
-            .navigationDestination(for: UUID.self) { MediaAlbumView(albumID: $0) }
-            .sheet(item: $editor) { request in
-                ItemEditorView(request: request) { item in
-                    try session.save(item)
-                    path = [item.id]
-                }
-            }
-            .fullScreenCover(item: $viewer) { MediaViewer(request: $0) }
-        }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar álbum")
     }
 
     private var albumGrid: some View {
@@ -188,7 +200,9 @@ struct MediaAlbumView: View {
     var body: some View {
         if let album = session.item(id: albumID), case .mediaAlbum(let content) = album.content {
             Group {
-                if album.requiresConfirmation && !isRevealed {
+                if !session.mediaIsOpen {
+                    MediaLockView()
+                } else if album.requiresConfirmation && !isRevealed {
                     locked(album)
                 } else {
                     photosView(album, notes: content.notes)
@@ -197,7 +211,8 @@ struct MediaAlbumView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(album.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar(album) }
+            .toolbar { if session.mediaIsOpen { toolbar(album) } }
+            .onChange(of: session.mediaIsOpen) { _, _ in isRevealed = false }
             .sheet(item: $editing) { request in ItemEditorView(request: request) { try session.save($0) } }
             .fullScreenCover(item: $viewer) { MediaViewer(request: $0) }
             .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images, preferredItemEncoding: .current)
@@ -455,6 +470,7 @@ struct MediaViewer: View {
         .preferredColorScheme(.dark)
         .tint(Color.fpAccentText)
         .task(id: current) { await prepareSharing() }
+        .onChange(of: session.mediaIsOpen) { _, open in if !open { dismiss() } }
         .confirmationDialog("Apagar “\(entry?.ref.fileName ?? "")”?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Apagar foto", role: .destructive, action: delete)
         } message: {

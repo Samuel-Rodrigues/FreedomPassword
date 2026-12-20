@@ -31,9 +31,11 @@ struct MainView: View {
                                  findings: session.findings)
     }
 
+    /// Mídias chosen but closed: the master password screen takes the place of the list and the detail.
+    private var mediaLocked: Bool { sidebar == .kind(.mediaAlbum) && !session.mediaIsOpen }
     private var showsGallery: Bool { sidebar == .kind(.mediaAlbum) && mediaMode == .gallery }
     /// Nothing is selected while the gallery hides the list, so menu commands cannot reach an album out of sight.
-    private var selectedID: VaultItem.ID? { !showsGallery && selection.count == 1 ? selection.first : nil }
+    private var selectedID: VaultItem.ID? { !showsGallery && !mediaLocked && selection.count == 1 ? selection.first : nil }
     private var selectedItem: VaultItem? { session.item(id: selectedID) }
 
     private func select(_ id: VaultItem.ID?) {
@@ -42,12 +44,16 @@ struct MainView: View {
 
     var body: some View {
         Group {
-            if showsGallery {
+            if showsGallery || mediaLocked {
                 // Two columns: the gallery takes the place of the list and the detail (docs/DESIGN.md §20.2).
                 NavigationSplitView {
                     sidebarColumn
                 } detail: {
-                    MediaGalleryView(search: search)
+                    if mediaLocked {
+                        MediaLockView().navigationTitle("Mídias")
+                    } else {
+                        MediaGalleryView(search: search)
+                    }
                 }
             } else {
                 threeColumns
@@ -55,7 +61,11 @@ struct MainView: View {
         }
         .modifier(SearchModifier(text: $search, isFocused: $isSearchFocused))
         .toolbar {
-            if sidebar == .kind(.mediaAlbum) {
+            if sidebar == .kind(.mediaAlbum) && !mediaLocked {
+                ToolbarItem {
+                    Button { session.closeMedia() } label: { Label("Trancar Mídias", systemImage: "lock") }
+                        .help("Trancar as Mídias: abrir de novo pede a senha mestra")
+                }
                 ToolbarItem {
                     Picker("Ver como", selection: $mediaMode) {
                         ForEach(MediaMode.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -199,6 +209,10 @@ struct MainView: View {
             new: { editor = .new($0) },
             edit: { item in
                 guard !item.isInTrash else { return } // restore first
+                if item.kind == .mediaAlbum && !session.mediaIsOpen { // its notes are behind the password too
+                    sidebar = .kind(.mediaAlbum)
+                    return
+                }
                 gate.perform(for: item, reason: "editar “\(item.title)”") { editor = .edit(item) }
             },
             delete: { item in

@@ -231,6 +231,10 @@ struct VaultListView: View {
             }
         }
         Button {
+            if item.kind == .mediaAlbum && !session.mediaIsOpen { // its notes are behind the password too
+                path = [item.id]
+                return
+            }
             model.confirmationGate.perform(for: item, reason: "editar “\(item.title)”") { editor = .edit(item) }
         } label: { Label("Editar", systemImage: "pencil") }
         Button { toggleFavorite(item) } label: {

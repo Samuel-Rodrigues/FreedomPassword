@@ -85,6 +85,7 @@ final class AppModel {
         switch phase {
         case .background:
             if leftAt == nil { leftAt = .now }
+            session.closeMedia() // whatever the lock-on-leave setting says
         case .active:
             if let leftAt, session.isUnlocked {
                 let delay = TimeInterval(UserDefaults.standard.integer(forKey: SettingsKey.lockOnLeaveSeconds))

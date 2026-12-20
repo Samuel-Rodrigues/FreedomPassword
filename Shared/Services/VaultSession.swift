@@ -22,6 +22,7 @@ final class VaultSession {
         case secretKeyMissing
         case wrongPassword
         case wrongPasswordOrSecretKey
+        case mediaClosed
 
         var errorDescription: String? {
             switch self {
@@ -29,6 +30,7 @@ final class VaultSession {
             case .secretKeyMissing: "Digite a Chave Secreta do Kit de Emergência."
             case .wrongPassword: "Senha mestra incorreta."
             case .wrongPasswordOrSecretKey: "Senha mestra ou Chave Secreta incorreta."
+            case .mediaClosed: "As Mídias estão trancadas. Digite a senha mestra para abrir."
             }
         }
     }
@@ -100,6 +102,12 @@ final class VaultSession {
     @ObservationIgnored var attachmentFetcher: ((UUID) async throws -> Data?)?
     /// Key of the other vault a backup was opened with (memory only, dropped on lock).
     @ObservationIgnored private var backupOpener: UnlockedVault?
+    /// Mídias ask for the master password on top of the open vault (docs/DESIGN.md §20.3). While false, no album
+    /// photo or preview is decrypted, whatever screen asks for it.
+    private(set) var mediaIsOpen = false
+    @ObservationIgnored private var mediaLastUsed = Date.distantPast
+    @ObservationIgnored private var mediaWatch: Task<Void, Never>?
+    static let mediaIdleLimit: TimeInterval = 5 * 60
     /// Decoded photo previews (memory only, dropped on lock).
     @ObservationIgnored private let thumbnails = NSCache<NSUUID, CGImage>()
 
@@ -246,7 +254,7 @@ final class VaultSession {
 
     func lock() {
         backupOpener = nil
-        thumbnails.removeAllObjects()
+        closeMedia()
         guard phase == .unlocked else { return }
         vault = nil
         unlockKey = nil
@@ -530,6 +538,42 @@ final class VaultSession {
         breaches?[id] = nil
     }
 
+    // MARK: - Mídias lock
+
+    /// Opens Mídias with the master password (never Touch ID). They close again on `closeMedia()`.
+    func openMedia(password: String) async throws {
+        try await verifyMasterPassword(password)
+        guard phase == .unlocked else { throw SessionError.notUnlocked } // locked while checking
+        mediaLastUsed = .now
+        mediaIsOpen = true
+        mediaWatch?.cancel()
+        mediaWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, self.mediaIsOpen else { return }
+                self.closeMediaIfIdle()
+            }
+        }
+    }
+
+    /// On lock, on leaving the app (iPhone), by the button, or after `mediaIdleLimit` without opening a photo.
+    func closeMedia() {
+        mediaWatch?.cancel()
+        mediaWatch = nil
+        thumbnails.removeAllObjects()
+        if mediaIsOpen { mediaIsOpen = false }
+    }
+
+    func closeMediaIfIdle(now: Date = .now) {
+        if now.timeIntervalSince(mediaLastUsed) >= Self.mediaIdleLimit { closeMedia() }
+    }
+
+    /// True for an album's photo while Mídias are closed. Files attached to logins, notes and cards are not affected.
+    private func isClosedMedia(_ ref: AttachmentRef) -> Bool {
+        if mediaIsOpen { return false }
+        return allItems.contains { $0.kind == .mediaAlbum && $0.attachments.contains { $0.id == ref.id } }
+    }
+
     // MARK: - Attachments
 
     /// Encrypts `data` (off the main thread), stores it next to the vault and adds it to the item. `preview` is the
@@ -539,6 +583,7 @@ final class VaultSession {
                        preview: MediaImage.Preview? = nil, now: Date = .now) async throws -> AttachmentRef {
         guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
         guard data.count <= AttachmentRef.maximumSize else { throw FreedomCoreError.attachmentTooLarge }
+        mediaLastUsed = .now // a long import does not close Mídias
         let ref = AttachmentRef(fileName: fileName, contentType: contentType, size: data.count, createdAt: now,
                                 thumbnailID: preview.map { _ in UUID() }, capturedAt: preview?.capturedAt)
         let (sealed, sealedPreview) = try await Task.detached(priority: .userInitiated) {
@@ -558,11 +603,19 @@ final class VaultSession {
     }
 
     /// The decrypted file, from this device or, if needed, downloaded from iCloud first. Kept only in memory.
-    func attachmentData(_ ref: AttachmentRef) async throws -> Data { try await openFile(ref.id) }
+    func attachmentData(_ ref: AttachmentRef) async throws -> Data {
+        guard !isClosedMedia(ref) else { throw SessionError.mediaClosed }
+        mediaLastUsed = .now
+        let data = try await openFile(ref.id)
+        guard !isClosedMedia(ref) else { throw SessionError.mediaClosed } // closed meanwhile
+        return data
+    }
 
     /// Preview of a photo, decoded. Without a stored one (or if it has not reached iCloud yet) it is made from the
     /// original, but only if that is already here: a grid never downloads originals.
     func thumbnail(for ref: AttachmentRef) async -> CGImage? {
+        guard !isClosedMedia(ref) else { return nil }
+        mediaLastUsed = .now
         if let cached = thumbnails.object(forKey: ref.id as NSUUID) { return cached }
         var data: Data?
         if let id = ref.thumbnailID { data = try? await openFile(id) }
@@ -571,8 +624,8 @@ final class VaultSession {
         let image = await Task.detached(priority: .userInitiated) {
             MediaImage.decode(data, maximumSide: MediaImage.previewSide)
         }.value
-        // Locked meanwhile: nothing from the vault stays in memory.
-        guard let image, phase == .unlocked else { return nil }
+        // Locked or closed meanwhile: nothing from the vault stays in memory.
+        guard let image, phase == .unlocked, !isClosedMedia(ref) else { return nil }
         thumbnails.setObject(image, forKey: ref.id as NSUUID)
         return image
     }

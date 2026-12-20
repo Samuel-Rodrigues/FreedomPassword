@@ -10,11 +10,12 @@ import Testing
 struct MediaTests {
     static let password = "senha mestra de teste longa"
 
-    private func unlocked() async throws -> (VaultSession, SecretKey) {
+    private func unlocked(mediaOpen: Bool = true) async throws -> (VaultSession, SecretKey) {
         let session = makeSession()
         await session.load()
         let key = try await session.createVault(password: Self.password)
         session.finishSetup()
+        if mediaOpen { try await session.openMedia(password: Self.password) }
         return (session, key)
     }
 
@@ -85,6 +86,44 @@ struct MediaTests {
         #expect(!session.storage.hasAttachment(ref.id))
         session.lock()
         #expect(await session.thumbnail(for: ref) == nil)
+    }
+
+    @Test func photosNeedTheMasterPasswordEvenWithTheVaultOpen() async throws {
+        let (session, _) = try await unlocked(mediaOpen: false)
+        let album = album()
+        let login = VaultItem.login("Banco")
+        try session.save(album)
+        try session.save(login)
+        let data = try Self.photo()
+        let photo = try await add(data, to: album, in: session)
+        let file = try await session.addAttachment(to: login.id, fileName: "a.txt", contentType: "public.plain-text", data: Data("a".utf8))
+
+        #expect(session.isUnlocked && !session.mediaIsOpen)
+        #expect(await session.thumbnail(for: photo) == nil)
+        await #expect(throws: VaultSession.SessionError.mediaClosed) { try await session.attachmentData(photo) }
+        #expect(try await session.attachmentData(file) == Data("a".utf8)) // other items' files open as before
+
+        await #expect(throws: VaultSession.SessionError.wrongPassword) { try await session.openMedia(password: "outra senha") }
+        #expect(!session.mediaIsOpen)
+        try await session.openMedia(password: Self.password)
+        #expect(try await session.attachmentData(photo) == data)
+        #expect(await session.thumbnail(for: photo) != nil)
+
+        session.closeMedia()
+        #expect(await session.thumbnail(for: photo) == nil) // not even from the memory cache
+    }
+
+    @Test func mediaClosesWhenIdleAndOnLock() async throws {
+        let (session, _) = try await unlocked()
+        session.closeMediaIfIdle(now: .now.addingTimeInterval(VaultSession.mediaIdleLimit - 30))
+        #expect(session.mediaIsOpen)
+        session.closeMediaIfIdle(now: .now.addingTimeInterval(VaultSession.mediaIdleLimit + 1))
+        #expect(!session.mediaIsOpen && session.isUnlocked)
+
+        try await session.openMedia(password: Self.password)
+        session.lock()
+        try await session.unlock(password: Self.password)
+        #expect(session.isUnlocked && !session.mediaIsOpen)
     }
 
     @Test func backupFirstBringsWhatIsOnlyInICloud() async throws {

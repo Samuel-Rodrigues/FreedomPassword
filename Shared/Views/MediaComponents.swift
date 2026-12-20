@@ -39,14 +39,78 @@ struct MediaThumbnail: View {
     }
 }
 
-/// First photo of an album; a lock for a sensitive one, the kind icon for an empty one.
+/// Asks for the master password before anything of Mídias is shown (docs/DESIGN.md §20.3).
+struct MediaLockView: View {
+    @Environment(VaultSession.self) private var session
+    @State private var password = ""
+    @State private var error: String?
+    @State private var isChecking = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(spacing: Spacing.lg) {
+            Image(systemName: "lock.fill").font(.system(size: 40)).foregroundStyle(.secondary).accessibilityHidden(true)
+            VStack(spacing: Spacing.xs) {
+                Text("Mídias trancadas").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text("Digite a senha mestra para ver seus álbuns, mesmo com o cofre aberto.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                FieldLabel(text: "Senha mestra")
+                PasswordField(title: "Senha mestra", text: $password, boxed: true)
+                    .focused($isFocused)
+                    .onSubmit(open)
+                if let error { InlineError(message: error) }
+            }
+            Button(action: open) {
+                HStack(spacing: Spacing.sm) {
+                    if isChecking { ProgressView().controlSize(.small) }
+                    Text("Abrir Mídias")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.fpAccent)
+            .controlSize(.large)
+            .disabled(isChecking || password.isEmpty)
+        }
+        .frame(maxWidth: 320)
+        .padding(Spacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(iOS)
+        .background(Color(uiColor: .systemBackground)) // the field's own gray needs a white page behind it
+        #endif
+        .onAppear { isFocused = true }
+    }
+
+    private func open() {
+        guard !isChecking, !password.isEmpty else { return }
+        isChecking = true
+        error = nil
+        let typed = password
+        Task {
+            do {
+                try await session.openMedia(password: typed)
+                password = ""
+            } catch {
+                self.error = error.localizedDescription
+                password = ""
+                isFocused = true
+            }
+            isChecking = false
+        }
+    }
+}
+
+/// First photo of an album; a lock for a sensitive one or while Mídias are closed, the kind icon for an empty one.
 struct AlbumCover: View {
     let album: VaultItem
     var size: CGFloat?
+    @Environment(VaultSession.self) private var session
 
     var body: some View {
         Group {
-            if album.requiresConfirmation {
+            if album.requiresConfirmation || !session.mediaIsOpen {
                 placeholder("lock.fill")
             } else if let first = album.attachments.first {
                 MediaThumbnail(ref: first)

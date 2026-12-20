@@ -16,9 +16,11 @@ enum DemoVault {
                             secretKeys: MemorySecretKeyStore(), iterations: 1_000)
     }
 
-    /// Creates the vault with a random password nobody needs to know and fills it in.
+    /// Creates the vault with a random password nobody needs to know (or `-debugDemoPassword`, to try the Mídias
+    /// lock) and fills it in. `-debugOpenMedia YES` leaves Mídias open.
     static func fill(_ session: VaultSession) async throws {
-        _ = try await session.createVault(password: try PasswordGenerator.random(length: 32))
+        let password = try UserDefaults.standard.string(forKey: "debugDemoPassword") ?? PasswordGenerator.random(length: 32)
+        _ = try await session.createVault(password: password)
         session.finishSetup()
         let now = Date.now
         let items: [(VaultItem, TimeInterval)] = [
@@ -60,6 +62,7 @@ enum DemoVault {
         let wanted = UserDefaults.standard.string(forKey: "debugScope")
         session.scope = session.groups.first { $0.title == wanted }.map { .group($0.id) } ?? .all
         try await fillAlbums(session, groupID: personal.id)
+        if UserDefaults.standard.bool(forKey: "debugOpenMedia") { try await session.openMedia(password: password) }
         // Sample attachments on "Documentos" (screenshots of the attachments section).
         if let documents = session.items.first(where: { $0.title == "Documentos" }) {
             try await session.addAttachment(to: documents.id, fileName: "RG frente e verso.png", contentType: "public.png",

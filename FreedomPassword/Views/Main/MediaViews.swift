@@ -11,6 +11,7 @@ struct MediaAlbumSection: View {
     let notes: String
     let protect: Protect
 
+    @Environment(VaultSession.self) private var session
     @State private var isRevealed = false
     @State private var choosingFiles = false
     @State private var choosingPhotos = false
@@ -20,6 +21,14 @@ struct MediaAlbumSection: View {
     @State private var dropTargeted = false
 
     var body: some View {
+        Group {
+            if session.mediaIsOpen { opened } else { MediaLockView().frame(minHeight: 340) }
+        }
+        .onChange(of: session.mediaIsOpen) { _, _ in isRevealed = false }
+    }
+
+    @ViewBuilder
+    private var opened: some View {
         if item.requiresConfirmation && !isRevealed {
             ContentUnavailableView {
                 Label("Álbum sensível", systemImage: "lock.fill")
@@ -255,6 +264,7 @@ struct MediaViewer: View {
             }
             .opacity(0).accessibilityHidden(true)
         }
+        .onChange(of: session.mediaIsOpen) { _, open in if !open { dismiss() } }
         .onChange(of: current) { _, _ in
             zoom = 1
             error = nil

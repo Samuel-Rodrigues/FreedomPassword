@@ -566,6 +566,14 @@ alvos de 44 pt, nada só por arrastar, erro junto do arquivo.
   sem ele (até a 0.10 ficavam de fora sem aviso).
 - **Duas partes:** 1) fotos, álbuns, galeria, miniaturas e backup; 2) vídeos e redução de qualidade.
 
+### 20.3 Trava com a senha mestra
+- Mesmo com o cofre aberto, ver qualquer álbum, a Galeria ou uma capa pede a **senha mestra** (nunca Touch ID / Face ID).
+  Uma vez aberta, vale para todos os álbuns; os sensíveis ainda pedem a própria confirmação.
+- Tranca de novo: ao bloquear o cofre, no botão "Trancar Mídias", após 5 minutos sem abrir foto e, no iPhone, ao sair do app.
+- Trancadas, as listas "Todos" e Favoritos mostram só o título e a quantidade de fotos, com
+  cadeado no lugar da capa.
+- É uma checagem do app: os arquivos continuam cifrados com a chave do cofre, não com uma segunda chave.
+
 ### 20.2 Telas
 1. **Mac — álbum:** três colunas; a lista mostra a capa, o detalhe mostra a grade e "Adicionar fotos…".
 2. **Mac — galeria:** a grade ocupa a lista e o detalhe; controle de tamanho das miniaturas.

@@ -305,6 +305,9 @@ scripts/instalar.sh --abrir
   `SyncMerge` junta as fotos dos dois lados num conflito de álbum (pode trazer de volta uma foto apagada, nunca perder).
 - Telas: `Shared/Views/MediaComponents.swift`, Mac `Views/Main/MediaViews.swift`, iPhone `Views/Vault/MediaView.swift`.
   Na Galeria do Mac o `MainView` troca para duas colunas e nada fica selecionado.
+- **Trava:** `VaultSession.mediaIsOpen` (`openMedia(password:)`, `closeMedia`, 5 min sem uso). A recusa fica em
+  `attachmentData`/`thumbnail` (`isClosedMedia`), não só nas telas; `MediaLockView` pede a senha mestra. Demo:
+  `-debugOpenMedia YES` ou `-debugDemoPassword <senha>`.
 - Backup: `downloadMissingAttachments` traz do iCloud o que falta antes de exportar; `BackupArchive` copia arquivos, não dados.
 - Demo: `-debugDemoVault YES -debugShowMedia YES -mediaMode albums|gallery`, `-debugMediaSheet viewer|<pasta>` (Debug).
 - Build do simulador precisa de assinatura local: com `CODE_SIGNING_ALLOWED=NO` o app do iPhone fecha ao abrir.
