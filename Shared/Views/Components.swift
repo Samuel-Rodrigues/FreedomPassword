@@ -211,6 +211,7 @@ struct ItemIcon: View {
         case .secureNote: .yellow
         case .card: .green
         case .vaultGroup: .gray
+        case .mediaAlbum: .pink
         }
     }
 }

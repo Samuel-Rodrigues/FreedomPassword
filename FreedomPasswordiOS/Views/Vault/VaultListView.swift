@@ -302,7 +302,7 @@ struct ItemRowView: View {
 
     var body: some View {
         HStack(spacing: Spacing.md) {
-            ItemIcon(kind: item.kind, size: 32)
+            if item.kind == .mediaAlbum { AlbumCover(album: item, size: 40) } else { ItemIcon(kind: item.kind, size: 32) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? "Sem título" : item.title).lineLimit(1)
                 if let note {

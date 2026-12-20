@@ -9,6 +9,7 @@ nonisolated extension ItemKind {
         case .secureNote: "Nota segura"
         case .card: "Cartão"
         case .vaultGroup: "Cofre"
+        case .mediaAlbum: "Álbum"
         }
     }
 
@@ -18,6 +19,7 @@ nonisolated extension ItemKind {
         case .secureNote: "Notas seguras"
         case .card: "Cartões"
         case .vaultGroup: "Cofres"
+        case .mediaAlbum: "Mídias"
         }
     }
 
@@ -28,6 +30,7 @@ nonisolated extension ItemKind {
         case .secureNote: "Nova nota segura"
         case .card: "Novo cartão"
         case .vaultGroup: "Novo cofre"
+        case .mediaAlbum: "Novo álbum"
         }
     }
 
@@ -37,6 +40,7 @@ nonisolated extension ItemKind {
         case .secureNote: "Nenhuma nota segura ainda"
         case .card: "Nenhum cartão ainda"
         case .vaultGroup: "Nenhum cofre ainda"
+        case .mediaAlbum: "Nenhum álbum ainda"
         }
     }
 
@@ -46,6 +50,7 @@ nonisolated extension ItemKind {
         case .secureNote: "note.text"
         case .card: "creditcard"
         case .vaultGroup: "square.stack"
+        case .mediaAlbum: "photo.on.rectangle.angled"
         }
     }
 }
@@ -64,6 +69,8 @@ nonisolated enum ItemFormatting {
             return maskedCardNumber(card.number)
         case .vaultGroup:
             return ""
+        case .mediaAlbum:
+            return item.requiresConfirmation ? "Conteúdo oculto" : MediaLibrary.countText(item.attachments.count)
         }
     }
 

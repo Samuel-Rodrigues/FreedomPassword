@@ -51,6 +51,9 @@ nonisolated struct ItemDraft: Equatable {
             notes = card.notes
         case .vaultGroup(let group):
             title = group.name
+        case .mediaAlbum(let album):
+            title = album.title
+            notes = album.notes
         }
     }
 
@@ -86,6 +89,8 @@ nonisolated struct ItemDraft: Equatable {
         case .vaultGroup:
             // Groups have their own editor; this keeps the switch complete.
             return .vaultGroup(VaultGroup(name: trimmedTitle))
+        case .mediaAlbum:
+            return .mediaAlbum(MediaAlbum(title: trimmedTitle, notes: notes))
         }
     }
 

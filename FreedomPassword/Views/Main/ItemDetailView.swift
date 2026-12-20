@@ -16,13 +16,17 @@ struct ItemDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 header
-                fields
-                AttachmentsSection(item: item, protect: protect)
+                if case .mediaAlbum(let album) = item.content {
+                    MediaAlbumSection(item: item, notes: album.notes, protect: protect)
+                } else {
+                    fields
+                    AttachmentsSection(item: item, protect: protect)
+                }
                 metadata
             }
             .padding(Spacing.xl)
             .padding(.bottom, 56) // room for the copy feedback strip
-            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: item.kind == .mediaAlbum ? .infinity : 640, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .id(item.id) // fresh reveal state per item
@@ -40,6 +44,7 @@ struct ItemDetailView: View {
                     if item.requiresConfirmation {
                         Label("Sensível", systemImage: "lock.fill")
                             .font(.caption)
+                            .fixedSize()
                             .foregroundStyle(Color.fpAccentText)
                             .help("Pede Touch ID ou a senha do Mac para mostrar, copiar e editar")
                     }
@@ -65,6 +70,7 @@ struct ItemDetailView: View {
     private var headerSubtitle: String {
         switch item.content {
         case .login(let login): ItemFormatting.domain(of: login.urls.first) ?? item.kind.singularName
+        case .mediaAlbum: item.requiresConfirmation ? "Álbum" : MediaLibrary.summary(of: item)
         default: item.kind.singularName
         }
     }
@@ -100,7 +106,7 @@ struct ItemDetailView: View {
             NotesSection(text: note.text, title: "nota", handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
         case .card(let card):
             NotesSection(text: card.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
-        case .vaultGroup:
+        case .vaultGroup, .mediaAlbum:
             EmptyView()
         }
     }
@@ -125,7 +131,7 @@ struct ItemDetailView: View {
             for url in login.urls where !url.isEmpty {
                 specs.append(FieldSpec(label: "site", value: url, copyMessage: "Site copiado", link: link(for: url)))
             }
-        case .secureNote, .vaultGroup:
+        case .secureNote, .vaultGroup, .mediaAlbum:
             break
         case .card(let card):
             if !card.cardholderName.isEmpty {

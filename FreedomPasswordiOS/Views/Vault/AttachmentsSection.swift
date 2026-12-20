@@ -71,9 +71,9 @@ struct AttachmentsSection: View {
             if case .success(let urls) = result { addFiles(urls) }
         }
         .fullScreenCover(isPresented: $scanning) {
-            DocumentScanner { pdf in
+            DocumentScanner { pages in
                 scanning = false
-                if let pdf { add(data: pdf, fileName: "Documento escaneado \(Self.stamp()).pdf", type: UTType.pdf.identifier) }
+                if let pages, case let pdf = DocumentScanner.pdf(of: pages) { add(data: pdf, fileName: "Documento escaneado \(Self.stamp()).pdf", type: UTType.pdf.identifier) }
             }
             .ignoresSafeArea()
         }
@@ -249,7 +249,7 @@ private struct AttachmentViewer: View {
 }
 
 /// The decrypted file for the share sheet.
-private struct SharedAttachment: Transferable {
+struct SharedAttachment: Transferable {
     let data: Data
     let fileName: String
     let contentType: String
@@ -273,9 +273,22 @@ private struct PDFDataView: UIViewRepresentable {
     func updateUIView(_ view: PDFView, context: Context) {}
 }
 
-/// The system document camera; the pages become one PDF, made in memory.
-private struct DocumentScanner: UIViewControllerRepresentable {
-    let done: (Data?) -> Void
+/// The system document camera. Attachments keep the pages as one PDF, albums as photos; both are made in memory.
+struct DocumentScanner: UIViewControllerRepresentable {
+    let done: ([UIImage]?) -> Void
+
+    static func pdf(of pages: [UIImage]) -> Data {
+        let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        return UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            for page in pages {
+                context.beginPage()
+                let scale = min(bounds.width / page.size.width, bounds.height / page.size.height)
+                let size = CGSize(width: page.size.width * scale, height: page.size.height * scale)
+                page.draw(in: CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
+                                     width: size.width, height: size.height))
+            }
+        }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }
 
@@ -288,25 +301,14 @@ private struct DocumentScanner: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
 
     final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        let done: (Data?) -> Void
+        let done: ([UIImage]?) -> Void
 
-        init(done: @escaping (Data?) -> Void) {
+        init(done: @escaping ([UIImage]?) -> Void) {
             self.done = done
         }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
-            let pdf = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
-                for index in 0..<scan.pageCount {
-                    let page = scan.imageOfPage(at: index)
-                    context.beginPage()
-                    let scale = min(bounds.width / page.size.width, bounds.height / page.size.height)
-                    let size = CGSize(width: page.size.width * scale, height: page.size.height * scale)
-                    page.draw(in: CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
-                                         width: size.width, height: size.height))
-                }
-            }
-            done(pdf)
+            done((0..<scan.pageCount).map(scan.imageOfPage(at:)))
         }
 
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { done(nil) }

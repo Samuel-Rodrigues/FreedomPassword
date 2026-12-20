@@ -1,12 +1,14 @@
 import FreedomCore
 import SwiftUI
 
-/// Four tabs (docs/DESIGN.md §12.2), each with its own navigation stack.
+/// Five tabs (docs/DESIGN.md §12.2 and §20.2), each with its own navigation stack.
 struct MainTabView: View {
     var body: some View {
         TabView {
             VaultListView()
                 .tabItem { Label("Cofre", systemImage: "lock.shield") }
+            MediaView()
+                .tabItem { Label("Mídias", systemImage: ItemKind.mediaAlbum.symbolName) }
             NavigationStack { GeneratorView(mode: .copy) }
                 .tabItem { Label("Gerador", systemImage: "wand.and.stars") }
             WatchtowerView()

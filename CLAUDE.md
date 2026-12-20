@@ -295,6 +295,20 @@ scripts/instalar.sh --abrir
   reler a zona inteira uma vez, para trazer os grupos que uma 0.9 do mesmo aparelho pulou.
 - Demo: `-debugDemoVault YES` cria "Pessoal" e "Trabalho"; `-debugScope Trabalho` abre com esse cofre escolhido.
 
+## Mídias (0.11, parte 1: fotos)
+- Álbum = `VaultItem` com conteúdo `.mediaAlbum(MediaAlbum)` (título, notas); as fotos são os anexos do item. Sem esquema
+  novo no CloudKit. Versões antigas descartam o registro: `fullFetchLevel` 2 relê a zona uma vez.
+- `AttachmentRef.thumbnailID`: miniatura JPEG (480 px) cifrada como um arquivo próprio em `Anexos/` e na zona de anexos;
+  `capturedAt`: data EXIF. **Use sempre `AttachmentRef.fileIDs`** (original + miniatura) ao apagar, enviar, restaurar ou
+  procurar órfãos. `VaultSession.thumbnail(for:)` nunca baixa o original; cache só em memória, limpo ao bloquear.
+- `MediaImage` (ImageIO) faz miniatura e decodificação; `MediaLibrary` agrupa por mês e tira os álbuns sensíveis.
+  `SyncMerge` junta as fotos dos dois lados num conflito de álbum (pode trazer de volta uma foto apagada, nunca perder).
+- Telas: `Shared/Views/MediaComponents.swift`, Mac `Views/Main/MediaViews.swift`, iPhone `Views/Vault/MediaView.swift`.
+  Na Galeria do Mac o `MainView` troca para duas colunas e nada fica selecionado.
+- Backup: `downloadMissingAttachments` traz do iCloud o que falta antes de exportar; `BackupArchive` copia arquivos, não dados.
+- Demo: `-debugDemoVault YES -debugShowMedia YES -mediaMode albums|gallery`, `-debugMediaSheet viewer|<pasta>` (Debug).
+- Build do simulador precisa de assinatura local: com `CODE_SIGNING_ALLOWED=NO` o app do iPhone fecha ao abrir.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

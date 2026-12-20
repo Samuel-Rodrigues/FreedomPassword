@@ -39,6 +39,9 @@ final class ConfirmationGate {
         return true
     }
 
+    /// One confirmation for something that covers several sensitive items (the gallery).
+    func confirmOnce(reason: String) async -> Bool { await authenticate(reason) }
+
     func isConfirmed(_ id: UUID, now: Date = .now) -> Bool {
         confirmedItem == id && now.timeIntervalSince(confirmedAt) < Self.gracePeriod
     }

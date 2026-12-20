@@ -28,6 +28,12 @@ nonisolated enum SyncMerge {
             kept.passwordHistory = Array(history.prefix(LoginItem.historyLimit))
             winner.content = .login(kept)
         }
+        // Photos added to one album on two devices: keep both sets. A photo deleted on one side may come back, which is
+        // better than losing one that was just added.
+        if winner.kind == .mediaAlbum, loser.kind == .mediaAlbum {
+            let known = Set(winner.attachments.map(\.id))
+            winner.attachments += loser.attachments.filter { !known.contains($0.id) }
+        }
         return Outcome(item: winner, needsUpload: winner != remote)
     }
 }

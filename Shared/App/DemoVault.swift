@@ -59,6 +59,7 @@ enum DemoVault {
         // Screenshots: `-debugScope Trabalho` opens with that cofre chosen.
         let wanted = UserDefaults.standard.string(forKey: "debugScope")
         session.scope = session.groups.first { $0.title == wanted }.map { .group($0.id) } ?? .all
+        try await fillAlbums(session, groupID: personal.id)
         // Sample attachments on "Documentos" (screenshots of the attachments section).
         if let documents = session.items.first(where: { $0.title == "Documentos" }) {
             try await session.addAttachment(to: documents.id, fileName: "RG frente e verso.png", contentType: "public.png",
@@ -67,6 +68,54 @@ enum DemoVault {
                                             contentType: "public.plain-text",
                                             data: Data("(exemplo) palavra1 palavra2 palavra3 palavra4\n".utf8))
         }
+    }
+
+    /// Sample albums (0.11), with drawn pictures over two months; "Exames" is sensitive.
+    private static func fillAlbums(_ session: VaultSession, groupID: UUID) async throws {
+        let calendar = Calendar.current
+        for (title, notes, count, sensitive) in [("Documentos do carro", "Seguro vence em março.", 9, false),
+                                                 ("Viagem Nordeste", "", 14, false), ("Exames", "Resultado de exemplo", 3, true)] {
+            var album = VaultItem(content: .mediaAlbum(MediaAlbum(title: title, notes: notes)), requiresConfirmation: sensitive)
+            album.groupID = groupID
+            try session.save(album)
+            for index in 0..<count {
+                let data = samplePhoto(hue: Double((index * 47 + title.count * 13) % 360) / 360, wide: index % 3 != 0)
+                let taken = calendar.date(byAdding: .day, value: -index * 5, to: .now)
+                let preview = MediaImage.preview(of: data).map { MediaImage.Preview(jpeg: $0.jpeg, capturedAt: taken) }
+                try await session.addAttachment(to: album.id, fileName: "Foto \(index + 1).png", contentType: "public.png",
+                                                data: data, preview: preview)
+            }
+        }
+    }
+
+    /// Sky, sun and hills in a given hue.
+    private static func samplePhoto(hue: Double, wide: Bool) -> Data {
+        let width = wide ? 1200 : 800, height = wide ? 800 : 1200
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return Data() }
+        func tone(_ light: Double) -> CGColor {
+            func channel(_ shift: Double) -> Double { light * (0.7 + 0.3 * cos(2 * .pi * (hue - shift))) }
+            return CGColor(red: channel(0), green: channel(1.0 / 3), blue: channel(2.0 / 3), alpha: 1)
+        }
+        context.setFillColor(tone(0.95))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(CGColor(red: 1, green: 0.93, blue: 0.7, alpha: 1))
+        context.fillEllipse(in: CGRect(x: width * 2 / 3, y: height * 2 / 3, width: 140, height: 140))
+        for (index, light) in [0.65, 0.4].enumerated() {
+            context.setFillColor(tone(light))
+            let radius = width * (index == 0 ? 7 : 6) / 10
+            context.fillEllipse(in: CGRect(x: index == 0 ? -width / 5 : width / 3, y: -radius, width: radius * 2,
+                                           height: radius * 2 - height * index / 6))
+        }
+        return context.makeImage().flatMap(png) ?? Data()
+    }
+
+    private static func png(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     /// A small "ID card" drawing, made here so no real document is needed.
@@ -82,12 +131,7 @@ enum DemoVault {
         for row in 0..<5 {
             context.fill(CGRect(x: 190, y: 200 - row * 32, width: 240 - row * 20, height: 14))
         }
-        guard let image = context.makeImage() else { return Data() }
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return Data() }
-        CGImageDestinationAddImage(destination, image, nil)
-        CGImageDestinationFinalize(destination)
-        return data as Data
+        return context.makeImage().flatMap(png) ?? Data()
     }
 }
 

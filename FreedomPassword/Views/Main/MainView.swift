@@ -15,6 +15,7 @@ struct MainView: View {
     @State private var search = ""
     @State private var isSearchFocused = false
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
+    @AppStorage("mediaMode") private var mediaMode: MediaMode = .albums
     @State private var editor: EditorRequest?
     @State private var pendingDelete: VaultItem?
     @State private var confirmEmptyTrash = false
@@ -30,7 +31,9 @@ struct MainView: View {
                                  findings: session.findings)
     }
 
-    private var selectedID: VaultItem.ID? { selection.count == 1 ? selection.first : nil }
+    private var showsGallery: Bool { sidebar == .kind(.mediaAlbum) && mediaMode == .gallery }
+    /// Nothing is selected while the gallery hides the list, so menu commands cannot reach an album out of sight.
+    private var selectedID: VaultItem.ID? { !showsGallery && selection.count == 1 ? selection.first : nil }
     private var selectedItem: VaultItem? { session.item(id: selectedID) }
 
     private func select(_ id: VaultItem.ID?) {
@@ -38,43 +41,29 @@ struct MainView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(selection: $sidebar, groupEditor: $groupEditor, showGroupManager: $showGroupManager)
-                .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 280)
-        } content: {
-            ItemListView(
-                items: results,
-                selection: $selection,
-                sidebar: sidebar ?? .all,
-                search: search,
-                order: $order,
-                handler: handler,
-                findings: session.findings
-            )
-            .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
-        } detail: {
-            Group {
-                if let item = selectedItem, item.isInTrash {
-                    VStack(spacing: 0) {
-                        TrashedItemBanner(item: item, handler: handler)
-                        Divider()
-                        ItemDetailView(item: item, handler: handler)
-                    }
-                } else if let item = selectedItem {
-                    ItemDetailView(item: item, handler: handler)
-                } else if selection.count > 1 {
-                    MultipleSelectionView(ids: Array(selection)) { selection = [] }
-                } else {
-                    ContentUnavailableView(
-                        "Nenhum item selecionado", systemImage: "lock.shield",
-                        description: Text("Escolha um item na lista ou crie um novo com ⌘N."))
+        Group {
+            if showsGallery {
+                // Two columns: the gallery takes the place of the list and the detail (docs/DESIGN.md §20.2).
+                NavigationSplitView {
+                    sidebarColumn
+                } detail: {
+                    MediaGalleryView(search: search)
                 }
+            } else {
+                threeColumns
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) { CopyFeedbackStrip() }
         }
         .modifier(SearchModifier(text: $search, isFocused: $isSearchFocused))
         .toolbar {
+            if sidebar == .kind(.mediaAlbum) {
+                ToolbarItem {
+                    Picker("Ver como", selection: $mediaMode) {
+                        ForEach(MediaMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Ver as mídias por álbum ou todas juntas")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     ForEach(ItemKind.itemKinds, id: \.self) { kind in
@@ -93,6 +82,7 @@ struct MainView: View {
         .sheet(item: $editor) { request in
             ItemEditorView(request: request) { item in
                 try session.save(item)
+                if item.kind == .mediaAlbum { mediaMode = .albums } // show the new album, not the gallery
                 select(item.id)
             }
         }
@@ -143,6 +133,7 @@ struct MainView: View {
         .task {
             #if DEBUG
             // Screenshots: `-debugSelectItem <title>` selects that item (after the demo vault fills in).
+            if UserDefaults.standard.bool(forKey: "debugShowMedia") { sidebar = .kind(.mediaAlbum) }
             if let title = UserDefaults.standard.string(forKey: "debugSelectItem") {
                 try? await Task.sleep(for: .seconds(1))
                 select(session.items.first { $0.title == title }?.id)
@@ -154,6 +145,50 @@ struct MainView: View {
         .onChange(of: session.scope) { _, _ in dropHiddenSelection() }
         .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
         .sheet(isPresented: $showGroupManager) { GroupManagerView() }
+    }
+
+    private var sidebarColumn: some View {
+        SidebarView(selection: $sidebar, groupEditor: $groupEditor, showGroupManager: $showGroupManager)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 280)
+    }
+
+    private var threeColumns: some View {
+        NavigationSplitView {
+            sidebarColumn
+        } content: {
+            ItemListView(
+                items: results,
+                selection: $selection,
+                sidebar: sidebar ?? .all,
+                search: search,
+                order: $order,
+                handler: handler,
+                findings: session.findings
+            )
+            .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
+        } detail: {
+            Group {
+                if let item = selectedItem, item.isInTrash {
+                    VStack(spacing: 0) {
+                        TrashedItemBanner(item: item, handler: handler)
+                        Divider()
+                        ItemDetailView(item: item, handler: handler)
+                    }
+                } else if let item = selectedItem {
+                    ItemDetailView(item: item, handler: handler)
+                } else if selection.count > 1 {
+                    MultipleSelectionView(ids: Array(selection)) { selection = [] }
+                } else {
+                    ContentUnavailableView(
+                        "Nenhum item selecionado", systemImage: "lock.shield",
+                        description: Text("Escolha um item na lista ou crie um novo com ⌘N."))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) { CopyFeedbackStrip() }
+            // Without a minimum, a 900 pt window gives the list its maximum and squeezes the detail.
+            .navigationSplitViewColumnWidth(min: 420, ideal: 590)
+        }
     }
 
     // MARK: - Actions

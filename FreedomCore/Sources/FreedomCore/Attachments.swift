@@ -11,17 +11,27 @@ public struct AttachmentRef: Codable, Sendable, Equatable, Hashable, Identifiabl
     /// Size of the original (decrypted) file, in bytes.
     public var size: Int
     public var createdAt: Date
+    /// Small preview of a photo (0.11), encrypted and stored like any attachment file under this ID.
+    public var thumbnailID: UUID?
+    /// When the photo was taken, if the file says so (0.11).
+    public var capturedAt: Date?
 
     /// Largest file accepted.
     public static let maximumSize = 50 * 1024 * 1024
 
-    public init(id: UUID = UUID(), fileName: String, contentType: String, size: Int, createdAt: Date = .now) {
+    public init(id: UUID = UUID(), fileName: String, contentType: String, size: Int, createdAt: Date = .now,
+                thumbnailID: UUID? = nil, capturedAt: Date? = nil) {
         self.id = id
         self.fileName = fileName
         self.contentType = contentType
         self.size = size
         self.createdAt = createdAt
+        self.thumbnailID = thumbnailID
+        self.capturedAt = capturedAt
     }
+
+    /// Every stored file this attachment owns: the original and, for photos, the preview.
+    public var fileIDs: [UUID] { [id] + (thumbnailID.map { [$0] } ?? []) }
 }
 
 extension UnlockedVault {

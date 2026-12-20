@@ -122,9 +122,10 @@ nonisolated struct SyncStateFile: Codable {
     /// Our own change token for the vault zone (see `CloudSync.fetchZoneDirectly`).
     var zoneChangeToken: Data?
     /// Raised when a version starts reading records older versions refused, so the zone is read again from the
-    /// start once. 1 = 0.10 ("Cofres": a 0.9 device dropped the group records it could not open).
+    /// start once. 1 = 0.10 ("Cofres": a 0.9 device dropped the group records it could not open);
+    /// 2 = 0.11 ("Mídias": the same for albums).
     var fullFetchLevel: Int?
-    static let currentFullFetchLevel = 1
+    static let currentFullFetchLevel = 2
 
     static func url(in directory: URL) -> URL {
         CloudEnvironment.current.stateURL(in: directory)

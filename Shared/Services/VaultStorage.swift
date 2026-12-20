@@ -131,8 +131,13 @@ nonisolated struct VaultStorage: Sendable {
 
     /// The encrypted file, here or among the ones kept after a deletion from iCloud.
     func readAttachment(_ id: UUID) -> Data? {
-        if let data = try? Data(contentsOf: location.attachmentURL(id)) { return data }
-        return try? Data(contentsOf: location.deletedAttachmentsDirectory.appending(path: "\(id.uuidString).fpanexo"))
+        attachmentFile(id).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Where that file is; nil when it is not on this device.
+    func attachmentFile(_ id: UUID) -> URL? {
+        [location.attachmentURL(id), location.deletedAttachmentsDirectory.appending(path: "\(id.uuidString).fpanexo")]
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     func hasAttachment(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: location.attachmentURL(id).path) }

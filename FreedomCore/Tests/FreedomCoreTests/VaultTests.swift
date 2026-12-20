@@ -186,6 +186,7 @@ struct VaultTests {
             case .secureNote(let note): secrets.append(note.text)
             case .card(let card): secrets += [card.cardholderName, card.number, card.securityCode, card.pin]
             case .vaultGroup(let group): secrets.append(group.name)
+            case .mediaAlbum(let album): secrets.append(album.notes)
             }
         }
         for secret in secrets {

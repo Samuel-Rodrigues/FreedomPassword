@@ -6,9 +6,11 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable {
     case card
     /// A "Cofre": a named group of items (0.10). Stored and synced like an item, but never listed as one.
     case vaultGroup
+    /// An album of photos ("Mídias", 0.11). The photos are the item's attachments.
+    case mediaAlbum
 
     /// The kinds people create and list (everything but `vaultGroup`).
-    public static let itemKinds: [ItemKind] = [.login, .secureNote, .card]
+    public static let itemKinds: [ItemKind] = [.login, .secureNote, .card, .mediaAlbum]
 }
 
 public struct LoginItem: Codable, Sendable, Equatable {
@@ -141,6 +143,17 @@ public struct CardItem: Codable, Sendable, Equatable {
     }
 }
 
+/// An album ("Mídias", 0.11). Its photos are `VaultItem.attachments`.
+public struct MediaAlbum: Codable, Sendable, Equatable {
+    public var title: String
+    public var notes: String
+
+    public init(title: String, notes: String = "") {
+        self.title = title
+        self.notes = notes
+    }
+}
+
 /// A "Cofre" (0.10): a named group inside the one vault. Items point to it with `VaultItem.groupID`. Its name,
 /// color and symbol are encrypted like any item; the app maps `color` and `symbol` to its own palette.
 public struct VaultGroup: Codable, Sendable, Equatable {
@@ -174,6 +187,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
     case secureNote(SecureNote)
     case card(CardItem)
     case vaultGroup(VaultGroup)
+    case mediaAlbum(MediaAlbum)
 
     public var kind: ItemKind {
         switch self {
@@ -181,6 +195,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .secureNote: .secureNote
         case .card: .card
         case .vaultGroup: .vaultGroup
+        case .mediaAlbum: .mediaAlbum
         }
     }
 
@@ -190,6 +205,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .secureNote(let item): item.title
         case .card(let item): item.title
         case .vaultGroup(let group): group.name
+        case .mediaAlbum(let album): album.title
         }
     }
 
@@ -205,6 +221,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .secureNote: self = .secureNote(try container.decode(SecureNote.self, forKey: .data))
         case .card: self = .card(try container.decode(CardItem.self, forKey: .data))
         case .vaultGroup: self = .vaultGroup(try container.decode(VaultGroup.self, forKey: .data))
+        case .mediaAlbum: self = .mediaAlbum(try container.decode(MediaAlbum.self, forKey: .data))
         }
     }
 
@@ -216,6 +233,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .secureNote(let item): try container.encode(item, forKey: .data)
         case .card(let item): try container.encode(item, forKey: .data)
         case .vaultGroup(let group): try container.encode(group, forKey: .data)
+        case .mediaAlbum(let album): try container.encode(album, forKey: .data)
         }
     }
 }

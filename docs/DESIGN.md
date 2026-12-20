@@ -544,3 +544,33 @@ iPhone, `List` + `navigationDestination` (stack SwiftUI), rótulos visíveis no 
    grande) abre o mesmo menu. O filtro por tipo continua no botão de filtro; o título fica "Trabalho · Logins".
 4. **iPhone — gerenciar cofres:** lista (tocar edita, deslizar apaga), "Novo cofre", seção "Sem cofre" com "Mover os N
    itens sem cofre…", e a folha de apagar com as três escolhas.
+
+## 20. Mídias (álbuns de fotos e vídeos) — parte 1 (fotos) na 0.11; vídeos na parte 2
+
+Prévia: quadro "Freedom Password — layouts", linha "Mídias" (8 telas, com desenhos no lugar das fotos). Skill UI UX Pro
+Max: miniaturas em vez de originais na grade, carregamento sob demanda com espaço reservado, setas além do deslizar,
+alvos de 44 pt, nada só por arrastar, erro junto do arquivo.
+
+### 20.1 Como funciona
+- **Tipo novo de item**, ao lado de Logins, Notas e Cartões. Cada registro é um **álbum**: título, notas, cofre, favorito
+  e vários arquivos, até **50 MB cada** (o limite é por arquivo, não por álbum). Os arquivos usam os anexos da §18.
+- **Álbuns | Galeria:** a Galeria junta as fotos e vídeos de todos os álbuns do cofre escolhido, por mês, com filtro Tudo /
+  Fotos / Vídeos. Anexos de logins, notas e cartões não entram.
+- **Álbum sensível:** capa e conteúdo ocultos até o Touch ID / Face ID; na Galeria fica de fora, com aviso no rodapé e
+  "Mostrar com Touch ID…" / "Mostrar com Face ID…".
+- **Miniaturas** pequenas, também criptografadas, sincronizadas à parte do original. O original só baixa ao abrir
+  (símbolo de nuvem na miniatura enquanto não está no aparelho).
+- **Vídeo acima de 50 MB:** "Reduzir qualidade" ou "Remover". A reprodução não grava nada decifrado no disco.
+- **Originais:** adicionar não apaga a foto do app Fotos nem do Finder; a tela de adicionar avisa.
+- **Backup:** "Exportar backup" baixa antes os arquivos que ainda não estão no Mac; se algum não vier, pergunta se exporta
+  sem ele (até a 0.10 ficavam de fora sem aviso).
+- **Duas partes:** 1) fotos, álbuns, galeria, miniaturas e backup; 2) vídeos e redução de qualidade.
+
+### 20.2 Telas
+1. **Mac — álbum:** três colunas; a lista mostra a capa, o detalhe mostra a grade e "Adicionar fotos…".
+2. **Mac — galeria:** a grade ocupa a lista e o detalhe; controle de tamanho das miniaturas.
+3. **Mac — visualizador:** fundo escuro, setas, tira de miniaturas, "Salvar cópia…", "Apagar…"; ← → navega, Esc fecha.
+4. **Mac — adicionar (sheet):** situação de cada arquivo, erro de tamanho na própria linha, aviso sobre os originais.
+5. **iPhone — álbuns e galeria:** aba nova **Mídias** (cinco abas no total); álbuns em duas colunas, galeria em três.
+6. **iPhone — álbum:** "+" abre Escolher do Fotos, Tirar foto ou gravar, Escanear documento e Escolher arquivo.
+7. **iPhone — ver foto ou vídeo:** deslizar ou setas, pinça para ampliar, tira de miniaturas, compartilhar e apagar.

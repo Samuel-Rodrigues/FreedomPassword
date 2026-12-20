@@ -22,6 +22,11 @@ struct BackupView: View {
     @State private var step = Step.start
     @State private var exportDocument: VaultBackupDocument?
     @State private var choosingFile = false
+    /// Getting the export ready: attachments brought from iCloud so far (total 0 = building the file).
+    @State private var preparing: (done: Int, total: Int)?
+    /// Attachments that did not come from iCloud; the user decides whether to export without them.
+    @State private var missingFiles: [String] = []
+    @State private var leftOut = 0
     @State private var message: String?
     @State private var error: String?
     @State private var password = ""
@@ -49,13 +54,27 @@ struct BackupView: View {
             switch result {
             case .success(let url):
                 try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-                message = "Backup salvo em \"\(url.lastPathComponent)\"."
+                message = "Backup salvo em \"\(url.lastPathComponent)\""
+                    + (leftOut > 0 ? ", sem \(Self.filesText(leftOut)) que não veio do iCloud." : ".")
             case .failure(let failure):
                 error = "Não foi possível salvar o backup: \(failure.localizedDescription)"
             }
         }
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [Self.fileType, BackupArchive.type]) { result in
             if case .success(let url) = result { open(url) }
+        }
+        .alert("\(Self.filesText(missingFiles.count)) não \(missingFiles.count == 1 ? "veio" : "vieram") do iCloud",
+               isPresented: Binding(get: { !missingFiles.isEmpty }, set: { if !$0 { missingFiles = [] } })) {
+            Button("Tentar de novo") { export() }
+            Button("Exportar mesmo assim") {
+                let count = missingFiles.count
+                Task { await makeArchive(leavingOut: count) }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Esses arquivos não estão neste Mac e ficariam fora do backup: "
+                 + missingFiles.prefix(5).joined(separator: ", ") + (missingFiles.count > 5 ? "…" : ".")
+                 + " Confira a conexão e a sincronização com o iCloud.")
         }
         .onChange(of: session.isUnlocked) { _, unlocked in
             if !unlocked { reset() } // drop decrypted backup items from memory
@@ -84,9 +103,15 @@ struct BackupView: View {
             card(symbol: "square.and.arrow.up", title: "Exportar backup",
                  text: "Uma cópia criptografada do cofre e dos anexos para guardar fora do iCloud (pendrive, HD externo). "
                        + "Abre só com a senha mestra e a Chave Secreta do Kit de Emergência.") {
+                if let preparing {
+                    ProgressView().controlSize(.small)
+                    Text(preparing.total > 0 ? "Baixando do iCloud: \(preparing.done + 1) de \(preparing.total)" : "Preparando…")
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
                 Button("Exportar backup…") { export() }
                     .buttonStyle(.borderedProminent)
                     .tint(Color.fpAccent)
+                    .disabled(preparing != nil)
             }
             card(symbol: "arrow.uturn.backward", title: "Restaurar de um backup",
                  text: "Traz de volta os itens que não estão mais no cofre. O que ainda está no cofre não muda.") {
@@ -198,16 +223,39 @@ struct BackupView: View {
 
     // MARK: - Actions
 
+    /// Brings the attachments that are only in iCloud, then saves; if some do not come, asks first.
     private func export() {
         error = nil
         message = nil
+        preparing = (0, 0)
+        Task {
+            let failed = await session.downloadMissingAttachments { done, total in preparing = (done, total) }
+            if failed.isEmpty || !session.isUnlocked {
+                await makeArchive(leavingOut: 0)
+            } else {
+                preparing = nil
+                missingFiles = failed
+            }
+        }
+    }
+
+    private func makeArchive(leavingOut count: Int) async {
+        preparing = (0, 0)
+        defer { preparing = nil }
         do {
-            exportDocument = VaultBackupDocument(data: try BackupArchive.make(
-                vault: session.backupData(), attachments: session.attachmentFilesForBackup()))
+            let vault = try session.backupData()
+            let files = session.attachmentFilesForBackup()
+            let data = try await Task.detached(priority: .userInitiated) {
+                try BackupArchive.make(vault: vault, attachments: files)
+            }.value
+            leftOut = count
+            exportDocument = VaultBackupDocument(data: data)
         } catch {
             self.error = error.localizedDescription
         }
     }
+
+    private static func filesText(_ count: Int) -> String { count == 1 ? "1 anexo" : "\(count) anexos" }
 
     private func open(_ url: URL) {
         error = nil

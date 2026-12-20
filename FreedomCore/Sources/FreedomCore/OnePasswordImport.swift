@@ -99,6 +99,8 @@ public enum OnePasswordImport {
             return "note|\(note.title)|\(note.text)"
         case .vaultGroup(let group):
             return "group|\(group.name)"
+        case .mediaAlbum:
+            return "album|\(item.id.uuidString)"
         }
     }
 

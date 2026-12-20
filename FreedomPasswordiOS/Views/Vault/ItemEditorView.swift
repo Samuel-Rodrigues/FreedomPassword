@@ -42,6 +42,8 @@ struct ItemEditorView: View {
                 case .secureNote:
                     Section("Nota") { TextEditor(text: $draft.notes).frame(minHeight: 200) }
                 case .card: cardFields
+                case .mediaAlbum:
+                    Section("Notas") { TextEditor(text: $draft.notes).frame(minHeight: 80) }
                 case .vaultGroup: EmptyView()
                 }
                 Section {

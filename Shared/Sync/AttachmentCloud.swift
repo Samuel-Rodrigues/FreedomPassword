@@ -40,7 +40,7 @@ final class AttachmentCloud {
         stateURL = directory.appending(path: "anexos-\(CloudEnvironment.current.rawValue).json")
         state = (try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateURL))) ?? State()
         // Files added while sync was off, or never confirmed: send them now.
-        let referenced = Set(session.allItems.flatMap { $0.attachments.map(\.id) })
+        let referenced = Set(session.allItems.flatMap { $0.attachments.flatMap(\.fileIDs) })
         for id in referenced where !state.uploaded.contains(id) && session.storage.hasAttachment(id) {
             state.toUpload.insert(id)
         }
@@ -65,7 +65,12 @@ final class AttachmentCloud {
     func process() {
         guard working == nil, !(state.toUpload.isEmpty && state.toDelete.isEmpty) else { return }
         working = Task { [weak self] in
-            await self?.runPass()
+            // Files added during a pass (many photos at once) go in the next one, without waiting for a sync.
+            var tried: Set<UUID> = []
+            while let self, case let pending = self.state.toUpload.union(self.state.toDelete), !pending.isSubset(of: tried) {
+                tried.formUnion(pending)
+                await self.runPass()
+            }
             self?.working = nil
         }
     }

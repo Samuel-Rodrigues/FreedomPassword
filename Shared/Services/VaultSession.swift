@@ -1,3 +1,4 @@
+import CoreGraphics
 import CryptoKit
 import Foundation
 import os
@@ -99,6 +100,8 @@ final class VaultSession {
     @ObservationIgnored var attachmentFetcher: ((UUID) async throws -> Data?)?
     /// Key of the other vault a backup was opened with (memory only, dropped on lock).
     @ObservationIgnored private var backupOpener: UnlockedVault?
+    /// Decoded photo previews (memory only, dropped on lock).
+    @ObservationIgnored private let thumbnails = NSCache<NSUUID, CGImage>()
 
     @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
     @ObservationIgnored var onLocalChange: ((LocalChange) -> Void)?
@@ -243,6 +246,7 @@ final class VaultSession {
 
     func lock() {
         backupOpener = nil
+        thumbnails.removeAllObjects()
         guard phase == .unlocked else { return }
         vault = nil
         unlockKey = nil
@@ -465,29 +469,51 @@ final class VaultSession {
     func addRestored(_ restored: [VaultItem], attachmentsFolder folder: URL?, backupVaultID: UUID) throws {
         guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
         var brought: [UUID] = []
+        /// Puts one encrypted file in place (already here, kept aside, or from the backup).
+        func bring(_ id: UUID) -> Bool {
+            if storage.hasAttachment(id) { return true }
+            let fromBackup = folder.flatMap { try? Data(contentsOf: $0.appending(path: "\(id.uuidString).fpanexo")) }
+            guard var sealed = fromBackup ?? storage.readAttachment(id) else { return false }
+            if backupVaultID != file?.header.vaultID {
+                guard let opener = backupOpener, let plain = try? opener.openAttachment(sealed, id: id),
+                      let resealed = try? vault.sealAttachment(plain, id: id) else { return false }
+                sealed = resealed
+            }
+            guard (try? storage.writeAttachment(sealed, id: id)) != nil else { return false }
+            brought.append(id)
+            return true
+        }
         var items = restored
         for index in items.indices {
-            items[index].attachments = items[index].attachments.filter { ref in
-                if storage.hasAttachment(ref.id) { return true }
-                let fromBackup = folder.flatMap { try? Data(contentsOf: $0.appending(path: "\(ref.id.uuidString).fpanexo")) }
-                guard var sealed = fromBackup ?? storage.readAttachment(ref.id) else { return false }
-                if backupVaultID != file?.header.vaultID {
-                    guard let opener = backupOpener, let plain = try? opener.openAttachment(sealed, id: ref.id),
-                          let resealed = try? vault.sealAttachment(plain, id: ref.id) else { return false }
-                    sealed = resealed
-                }
-                guard (try? storage.writeAttachment(sealed, id: ref.id)) != nil else { return false }
-                brought.append(ref.id)
-                return true
+            items[index].attachments = items[index].attachments.compactMap { ref in
+                guard bring(ref.id) else { return nil }
+                var ref = ref
+                if let thumbnail = ref.thumbnailID, !bring(thumbnail) { ref.thumbnailID = nil }
+                return ref
             }
         }
         try addImported(items)
         for id in brought { onLocalChange?(.attachment(id)) }
     }
 
-    /// Encrypted attachment files of the live and trashed items, for an exported backup.
-    func attachmentFilesForBackup() -> [(id: UUID, sealed: Data)] {
-        allItems.flatMap(\.attachments).compactMap { ref in storage.readAttachment(ref.id).map { (ref.id, $0) } }
+    /// Encrypted attachment files of the live and trashed items that are on this device, for an exported backup.
+    func attachmentFilesForBackup() -> [(id: UUID, url: URL)] {
+        allItems.flatMap(\.attachments).flatMap(\.fileIDs).compactMap { id in storage.attachmentFile(id).map { (id, $0) } }
+    }
+
+    /// Before a backup: brings from iCloud the attachment files that are not on this device (each device only
+    /// downloads what it opens). Returns the names of the files that could not be brought.
+    func downloadMissingAttachments(progress: (_ done: Int, _ total: Int) -> Void = { _, _ in }) async -> [String] {
+        let missing = allItems.flatMap(\.attachments).flatMap { ref in
+            ref.fileIDs.map { (id: $0, name: ref.fileName, isOriginal: $0 == ref.id) }
+        }.filter { storage.attachmentFile($0.id) == nil }
+        var failed: [String] = []
+        for (index, file) in missing.enumerated() {
+            progress(index, missing.count)
+            // A missing preview is no loss: it is made again from the photo.
+            if (try? await sealedFile(file.id)) == nil, file.isOriginal { failed.append(file.name) }
+        }
+        return failed
     }
 
     func deletePermanently(id: VaultItem.ID) throws {
@@ -496,9 +522,9 @@ final class VaultSession {
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         onLocalChange?(.deletion(id))
-        for attachment in attachments {
-            storage.deleteAttachment(attachment.id)
-            onLocalChange?(.attachmentDeletion(attachment.id))
+        for fileID in attachments.flatMap(\.fileIDs) {
+            storage.deleteAttachment(fileID)
+            onLocalChange?(.attachmentDeletion(fileID))
         }
         allItems.removeAll { $0.id == id }
         breaches?[id] = nil
@@ -506,49 +532,81 @@ final class VaultSession {
 
     // MARK: - Attachments
 
-    /// Encrypts `data` (off the main thread), stores it next to the vault and adds it to the item.
+    /// Encrypts `data` (off the main thread), stores it next to the vault and adds it to the item. `preview` is the
+    /// small version of a photo, stored as an encrypted file of its own.
     @discardableResult
     func addAttachment(to itemID: VaultItem.ID, fileName: String, contentType: String, data: Data,
-                       now: Date = .now) async throws -> AttachmentRef {
+                       preview: MediaImage.Preview? = nil, now: Date = .now) async throws -> AttachmentRef {
         guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
         guard data.count <= AttachmentRef.maximumSize else { throw FreedomCoreError.attachmentTooLarge }
-        let ref = AttachmentRef(fileName: fileName, contentType: contentType, size: data.count, createdAt: now)
-        let sealed = try await Task.detached(priority: .userInitiated) { try vault.sealAttachment(data, id: ref.id) }.value
+        let ref = AttachmentRef(fileName: fileName, contentType: contentType, size: data.count, createdAt: now,
+                                thumbnailID: preview.map { _ in UUID() }, capturedAt: preview?.capturedAt)
+        let (sealed, sealedPreview) = try await Task.detached(priority: .userInitiated) {
+            let small: Data? = if let id = ref.thumbnailID, let preview { try vault.sealAttachment(preview.jpeg, id: id) } else { nil }
+            return (try vault.sealAttachment(data, id: ref.id), small)
+        }.value
         try storage.writeAttachment(sealed, id: ref.id)
+        if let id = ref.thumbnailID, let sealedPreview { try storage.writeAttachment(sealedPreview, id: id) }
         guard var item = allItems.first(where: { $0.id == itemID }) else {
-            storage.deleteAttachment(ref.id)
+            ref.fileIDs.forEach(storage.deleteAttachment)
             throw SessionError.notUnlocked
         }
         item.attachments.append(ref)
         try save(item, now: now)
-        onLocalChange?(.attachment(ref.id))
+        for fileID in ref.fileIDs { onLocalChange?(.attachment(fileID)) }
         return ref
     }
 
     /// The decrypted file, from this device or, if needed, downloaded from iCloud first. Kept only in memory.
-    func attachmentData(_ ref: AttachmentRef) async throws -> Data {
+    func attachmentData(_ ref: AttachmentRef) async throws -> Data { try await openFile(ref.id) }
+
+    /// Preview of a photo, decoded. Without a stored one (or if it has not reached iCloud yet) it is made from the
+    /// original, but only if that is already here: a grid never downloads originals.
+    func thumbnail(for ref: AttachmentRef) async -> CGImage? {
+        if let cached = thumbnails.object(forKey: ref.id as NSUUID) { return cached }
+        var data: Data?
+        if let id = ref.thumbnailID { data = try? await openFile(id) }
+        if data == nil, storage.hasAttachment(ref.id) { data = try? await openFile(ref.id) }
+        guard let data else { return nil }
+        let image = await Task.detached(priority: .userInitiated) {
+            MediaImage.decode(data, maximumSide: MediaImage.previewSide)
+        }.value
+        // Locked meanwhile: nothing from the vault stays in memory.
+        guard let image, phase == .unlocked else { return nil }
+        thumbnails.setObject(image, forKey: ref.id as NSUUID)
+        return image
+    }
+
+    private func openFile(_ id: UUID) async throws -> Data {
+        let sealed = try await sealedFile(id)
         guard let vault, phase == .unlocked else { throw SessionError.notUnlocked }
-        var sealed = storage.readAttachment(ref.id)
-        if sealed == nil, let fetcher = attachmentFetcher, let downloaded = try await fetcher(ref.id) {
-            try storage.writeAttachment(downloaded, id: ref.id)
-            sealed = downloaded
-        }
-        guard let sealed else { throw AttachmentError.notAvailable }
-        return try await Task.detached(priority: .userInitiated) { try vault.openAttachment(sealed, id: ref.id) }.value
+        return try await Task.detached(priority: .userInitiated) { try vault.openAttachment(sealed, id: id) }.value
+    }
+
+    /// The encrypted bytes, from this device or from iCloud (then kept here).
+    private func sealedFile(_ id: UUID) async throws -> Data {
+        guard phase == .unlocked else { throw SessionError.notUnlocked }
+        if let sealed = storage.readAttachment(id) { return sealed }
+        guard let fetcher = attachmentFetcher, let downloaded = try await fetcher(id) else { throw AttachmentError.notAvailable }
+        try storage.writeAttachment(downloaded, id: id)
+        return downloaded
     }
 
     func deleteAttachment(_ attachmentID: UUID, from itemID: VaultItem.ID) throws {
         guard var item = allItems.first(where: { $0.id == itemID }) else { return }
+        let fileIDs = item.attachments.first { $0.id == attachmentID }?.fileIDs ?? [attachmentID]
         item.attachments.removeAll { $0.id == attachmentID }
         try save(item)
-        storage.deleteAttachment(attachmentID)
-        onLocalChange?(.attachmentDeletion(attachmentID))
+        for fileID in fileIDs.reversed() { // the original last
+            storage.deleteAttachment(fileID)
+            onLocalChange?(.attachmentDeletion(fileID))
+        }
     }
 
     /// Files on this device that no item (trash included) mentions any more, e.g. removed on another device.
     func removeOrphanAttachments() {
         guard phase == .unlocked else { return }
-        let referenced = Set(allItems.flatMap { $0.attachments.map(\.id) })
+        let referenced = Set(allItems.flatMap { $0.attachments.flatMap(\.fileIDs) })
         for id in storage.storedAttachmentIDs() where !referenced.contains(id) { storage.deleteAttachment(id) }
     }
 
@@ -839,6 +897,11 @@ final class VaultSession {
             }
             try write(newFile)
             replaceDecrypted(outcome.item)
+            // Photos only this side still had: make sure iCloud has their files too.
+            let onServer = Set(remote.attachments.map(\.id))
+            for ref in outcome.item.attachments where !onServer.contains(ref.id) {
+                for fileID in ref.fileIDs where storage.hasAttachment(fileID) { onLocalChange?(.attachment(fileID)) }
+            }
             return outcome.needsUpload
         }
 
@@ -864,8 +927,8 @@ final class VaultSession {
         }
         // Gone for good: keep a copy first (someone with the iCloud account could delete twice).
         try storage.backUpBeforeRemoteDeletion(now: now)
-        for attachment in allItems.first(where: { $0.id == id })?.attachments ?? [] {
-            storage.setAsideAttachment(attachment.id, now: now)
+        for fileID in (allItems.first(where: { $0.id == id })?.attachments ?? []).flatMap(\.fileIDs) {
+            storage.setAsideAttachment(fileID, now: now)
         }
         newFile.items.removeAll { $0.id == id }
         try write(newFile)

@@ -14,7 +14,9 @@ struct ItemDetailView: View {
     private var item: VaultItem? { session.item(id: itemID) }
 
     var body: some View {
-        if let item {
+        if let item, item.kind == .mediaAlbum {
+            MediaAlbumView(albumID: itemID)
+        } else if let item {
             List {
                 if item.isInTrash {
                     Section {
@@ -168,7 +170,7 @@ struct ItemDetailView: View {
                 }
                 if !card.securityCode.isEmpty { secretRow(item, "código de segurança", card.securityCode, message: "Código copiado") }
                 if !card.pin.isEmpty { secretRow(item, "PIN", card.pin, message: "PIN copiado") }
-            case .secureNote, .vaultGroup:
+            case .secureNote, .vaultGroup, .mediaAlbum:
                 EmptyView()
             }
         }
@@ -265,7 +267,7 @@ struct ItemDetailView: View {
         case .login(let login): login.notes
         case .secureNote(let note): note.text
         case .card(let card): card.notes
-        case .vaultGroup: ""
+        case .vaultGroup, .mediaAlbum: ""
         }
         if !text.isEmpty {
             Section(item.kind == .secureNote ? "Nota" : "Notas") {

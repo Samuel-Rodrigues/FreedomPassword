@@ -59,6 +59,7 @@ struct ItemEditorView: View {
                 switch draft.kind {
                 case .login: loginFields
                 case .secureNote: noteFields
+                case .mediaAlbum: notesSection("Notas", minHeight: 80)
                 case .card: cardFields
                 case .vaultGroup: EmptyView()
                 }
@@ -95,7 +96,7 @@ struct ItemEditorView: View {
             .padding(Spacing.lg)
         }
         .frame(width: 520)
-        .frame(minHeight: draft.kind == .secureNote ? 420 : 520)
+        .frame(minHeight: draft.kind == .secureNote || draft.kind == .mediaAlbum ? 420 : 520)
         .onAppear {
             titleFocused = original == nil
             if original == nil, draft.groupID == nil { draft.groupID = session.groupForNewItems }
@@ -109,6 +110,7 @@ struct ItemEditorView: View {
         case .secureNote: "Ex.: Wi-Fi de casa"
         case .card: "Ex.: Cartão de crédito"
         case .vaultGroup: "Ex.: Trabalho"
+        case .mediaAlbum: "Ex.: Documentos do carro"
         }
     }
 

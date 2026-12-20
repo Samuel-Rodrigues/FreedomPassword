@@ -8,7 +8,7 @@ nonisolated enum BackupArchive {
     static let fileExtension = "fpbackup"
     static var type: UTType { UTType(filenameExtension: fileExtension) ?? .zip }
 
-    static func make(vault: Data, attachments: [(id: UUID, sealed: Data)]) throws -> Data {
+    static func make(vault: Data, attachments: [(id: UUID, url: URL)]) throws -> Data {
         let manager = FileManager.default
         let work = manager.temporaryDirectory.appending(path: "fpbackup-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? manager.removeItem(at: work) }
@@ -17,11 +17,12 @@ nonisolated enum BackupArchive {
         try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try vault.write(to: root.appending(path: "cofre.\(VaultFile.fileExtension)"))
         for attachment in attachments {
-            try attachment.sealed.write(to: folder.appending(path: "\(attachment.id.uuidString).fpanexo"))
+            try manager.copyItem(at: attachment.url, to: folder.appending(path: "\(attachment.id.uuidString).fpanexo"))
         }
         let zip = work.appending(path: "backup.zip")
         try ditto(["-c", "-k", "--keepParent", root.path, zip.path])
-        return try Data(contentsOf: zip)
+        // Mapped, not read: albums can make this big. The mapping outlives the deleted file.
+        return try Data(contentsOf: zip, options: .alwaysMapped)
     }
 
     /// Opens either format. For a `.fpbackup`, the returned folder (temporary, still encrypted) holds the attachment
