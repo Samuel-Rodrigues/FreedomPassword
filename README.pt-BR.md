@@ -8,7 +8,7 @@
 
 App nativo em Swift e SwiftUI, só com a criptografia da Apple (CryptoKit, CommonCrypto, Security) e sem dependências de terceiros.
 
-> Versão 0.12: o app do Mac já serve para o dia a dia, com preenchimento automático, passkeys, documentos, álbuns de fotos, anexos, importação do 1Password e a extensão do Chrome. O app do iPhone está em teste (por enquanto só compilando o código).
+> Versão 0.13: o app do Mac já serve para o dia a dia, com preenchimento automático, passkeys, documentos, álbuns de fotos e vídeos, anexos, importação do 1Password e a extensão do Chrome. O app do iPhone está em teste (por enquanto só compilando o código).
 
 ## Baixar
 

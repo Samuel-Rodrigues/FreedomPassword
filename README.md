@@ -8,7 +8,7 @@
 
 A native app written in Swift and SwiftUI, using only Apple's cryptography (CryptoKit, CommonCrypto, Security) and no third-party dependencies.
 
-> **The app is currently in Portuguese (pt-BR) only.** Version 0.12: the Mac app works day to day, with AutoFill, passkeys, documents, photo albums, attachments, import from 1Password and a Chrome extension. The iPhone app is in testing (build it from source for now).
+> **The app is currently in Portuguese (pt-BR) only.** Version 0.13: the Mac app works day to day, with AutoFill, passkeys, documents, photo and video albums, attachments, import from 1Password and a Chrome extension. The iPhone app is in testing (build it from source for now).
 
 ## Download
 
