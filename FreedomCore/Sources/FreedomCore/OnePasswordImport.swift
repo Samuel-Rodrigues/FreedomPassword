@@ -101,6 +101,8 @@ public enum OnePasswordImport {
             return "group|\(group.name)"
         case .mediaAlbum:
             return "album|\(item.id.uuidString)"
+        case .document(let document):
+            return "document|\(document.type)|\(document.number)|\(document.number.isEmpty ? document.title : "")"
         }
     }
 

@@ -10,6 +10,7 @@ nonisolated extension ItemKind {
         case .card: "Cartão"
         case .vaultGroup: "Cofre"
         case .mediaAlbum: "Álbum"
+        case .document: "Documento"
         }
     }
 
@@ -20,6 +21,7 @@ nonisolated extension ItemKind {
         case .card: "Cartões"
         case .vaultGroup: "Cofres"
         case .mediaAlbum: "Mídias"
+        case .document: "Documentos"
         }
     }
 
@@ -31,6 +33,7 @@ nonisolated extension ItemKind {
         case .card: "Novo cartão"
         case .vaultGroup: "Novo cofre"
         case .mediaAlbum: "Novo álbum"
+        case .document: "Novo documento"
         }
     }
 
@@ -41,6 +44,7 @@ nonisolated extension ItemKind {
         case .card: "Nenhum cartão ainda"
         case .vaultGroup: "Nenhum cofre ainda"
         case .mediaAlbum: "Nenhum álbum ainda"
+        case .document: "Nenhum documento ainda"
         }
     }
 
@@ -51,6 +55,7 @@ nonisolated extension ItemKind {
         case .card: "creditcard"
         case .vaultGroup: "square.stack"
         case .mediaAlbum: "photo.on.rectangle.angled"
+        case .document: "person.text.rectangle"
         }
     }
 }
@@ -71,6 +76,13 @@ nonisolated enum ItemFormatting {
             return ""
         case .mediaAlbum:
             return item.requiresConfirmation ? "Conteúdo oculto" : MediaLibrary.countText(item.attachments.count)
+        case .document(let document):
+            // The type and the dates are no secret; the number is, so it never shows here.
+            // A warning stands alone, so a long type name cannot cut it off.
+            if item.documentValidity.needsAttention, let warning = item.documentValidity.text { return warning }
+            let type = document.documentType == .other ? nil : document.documentType.title
+            let parts = [type == document.title ? nil : type, item.documentValidity.text].compactMap { $0 }
+            return parts.isEmpty ? document.holderName : parts.joined(separator: " · ")
         }
     }
 

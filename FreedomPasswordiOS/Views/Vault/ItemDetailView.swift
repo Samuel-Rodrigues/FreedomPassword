@@ -30,6 +30,7 @@ struct ItemDetailView: View {
                     }
                 }
                 header(item)
+                if item.documentValidity.needsAttention { Section { ValidityBanner(validity: item.documentValidity) } }
                 fieldsSection(item)
                 notesSection(item)
                 AttachmentsSection(item: item)
@@ -145,6 +146,7 @@ struct ItemDetailView: View {
 
     private func subtitle(_ item: VaultItem) -> String {
         if case .login(let login) = item.content, let domain = ItemFormatting.domain(of: login.urls.first) { return domain }
+        if case .document(let document) = item.content { return document.documentType.title }
         return item.kind.singularName
     }
 
@@ -170,6 +172,12 @@ struct ItemDetailView: View {
                 }
                 if !card.securityCode.isEmpty { secretRow(item, "código de segurança", card.securityCode, message: "Código copiado") }
                 if !card.pin.isEmpty { secretRow(item, "PIN", card.pin, message: "PIN copiado") }
+            case .document(let document):
+                if !document.number.isEmpty { secretRow(item, "número", document.number, message: "Número copiado") }
+                if !document.holderName.isEmpty { plainRow("nome no documento", document.holderName, message: "Nome copiado") }
+                if !document.issuer.isEmpty { plainRow("órgão emissor", document.issuer, message: "Órgão emissor copiado") }
+                if let day = document.issuedOn { plainRow("emissão", day.formatted, message: "Data de emissão copiada") }
+                if let day = document.expiresOn { plainRow("validade", day.formatted, message: "Validade copiada") }
             case .secureNote, .vaultGroup, .mediaAlbum:
                 EmptyView()
             }
@@ -267,6 +275,7 @@ struct ItemDetailView: View {
         case .login(let login): login.notes
         case .secureNote(let note): note.text
         case .card(let card): card.notes
+        case .document(let document): document.notes
         case .vaultGroup, .mediaAlbum: ""
         }
         if !text.isEmpty {

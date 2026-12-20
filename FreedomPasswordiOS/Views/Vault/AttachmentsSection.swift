@@ -12,10 +12,10 @@ struct AttachmentsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(VaultSession.self) private var session
 
-    @State private var choosingSource = false
     @State private var scanning = false
     @State private var choosingPhoto = false
-    @State private var photo: PhotosPickerItem?
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var takingPhoto = false
     @State private var choosingFiles = false
     @State private var working: String?
     @State private var error: String?
@@ -46,48 +46,83 @@ struct AttachmentsSection: View {
                 }
             }
             if !item.isInTrash {
-                Button { choosingSource = true } label: {
-                    Label("Adicionar anexo", systemImage: "plus").frame(minHeight: 44)
+                Menu {
+                    if VNDocumentCameraViewController.isSupported {
+                        Button { scanning = true } label: { Label("Escanear documento", systemImage: "doc.viewfinder") }
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button { takingPhoto = true } label: { Label("Tirar foto", systemImage: "camera") }
+                    }
+                    Button { choosingPhoto = true } label: { Label("Escolher fotos", systemImage: "photo.on.rectangle") }
+                    Button { choosingFiles = true } label: { Label("Escolher arquivo", systemImage: "folder") }
+                } label: {
+                    Label("Adicionar anexo", systemImage: "plus")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .disabled(working != nil)
             }
             if let error { InlineError(message: error) }
         } header: {
-            Text("Anexos")
+            // The pickers and sheets hang from this one view. On the Section, a List repeats them in every row, they
+            // compete, and "Escolher foto" opened nothing (0.9 to 0.11).
+            Text("Anexos").modifier(presentations)
         } footer: {
             Text(item.requiresConfirmation ? "Itens sensíveis pedem \(Biometry.name) para abrir os anexos. Até 50 MB por arquivo."
                                            : "Fotos, PDFs e arquivos até 50 MB, criptografados no cofre.")
         }
-        .confirmationDialog("Adicionar anexo", isPresented: $choosingSource, titleVisibility: .visible) {
-            if VNDocumentCameraViewController.isSupported {
-                Button("Escanear documento") { scanning = true }
-            }
-            Button("Escolher foto") { choosingPhoto = true }
-            Button("Escolher arquivo") { choosingFiles = true }
-        }
-        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
-        .onChange(of: photo) { _, item in if let item { addPhoto(item) } }
-        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { addFiles(urls) }
-        }
-        .fullScreenCover(isPresented: $scanning) {
-            DocumentScanner { pages in
-                scanning = false
-                if let pages, case let pdf = DocumentScanner.pdf(of: pages) { add(data: pdf, fileName: "Documento escaneado \(Self.stamp()).pdf", type: UTType.pdf.identifier) }
-            }
-            .ignoresSafeArea()
-        }
-        .fullScreenCover(item: $preview) { preview in
-            AttachmentViewer(ref: preview.ref, data: preview.data)
-        }
-        .confirmationDialog("Apagar “\(pendingDelete?.fileName ?? "")”?",
-                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible, presenting: pendingDelete) { ref in
-            Button("Apagar anexo", role: .destructive) {
-                do { try session.deleteAttachment(ref.id, from: item.id) } catch { self.error = error.localizedDescription }
-            }
-        } message: { _ in
-            Text("O arquivo sai do cofre em todos os aparelhos.")
+    }
+
+    private var presentations: some ViewModifier { Presentations(section: self) }
+
+    private struct Presentations: ViewModifier {
+        let section: AttachmentsSection
+
+        func body(content: Content) -> some View {
+            content
+                .photosPicker(isPresented: section.$choosingPhoto, selection: section.$photos, matching: .images,
+                              preferredItemEncoding: .current)
+                .onChange(of: section.photos) { _, picked in
+                    guard !picked.isEmpty else { return }
+                    section.photos = []
+                    section.addPhotos(picked)
+                }
+                .fileImporter(isPresented: section.$choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                    if case .success(let urls) = result { section.addFiles(urls) }
+                }
+                .fullScreenCover(isPresented: section.$scanning) {
+                    DocumentScanner { pages in
+                        section.scanning = false
+                        if let pages {
+                            section.add(data: DocumentScanner.pdf(of: pages), fileName: "Documento escaneado \(AttachmentsSection.stamp()).pdf",
+                                        type: UTType.pdf.identifier)
+                        }
+                    }
+                    .ignoresSafeArea()
+                }
+                .fullScreenCover(isPresented: section.$takingPhoto) {
+                    CameraPicker { image in
+                        section.takingPhoto = false
+                        if let data = image?.jpegData(compressionQuality: 0.9) {
+                            section.add(data: data, fileName: "Foto \(AttachmentsSection.stamp()).jpg", type: UTType.jpeg.identifier)
+                        }
+                    }
+                    .ignoresSafeArea()
+                }
+                .fullScreenCover(item: section.$preview) { preview in
+                    AttachmentViewer(ref: preview.ref, data: preview.data)
+                }
+                .confirmationDialog("Apagar “\(section.pendingDelete?.fileName ?? "")”?",
+                                    isPresented: Binding(get: { section.pendingDelete != nil },
+                                                         set: { if !$0 { section.pendingDelete = nil } }),
+                                    titleVisibility: .visible, presenting: section.pendingDelete) { ref in
+                    Button("Apagar anexo", role: .destructive) {
+                        do { try section.session.deleteAttachment(ref.id, from: section.item.id) }
+                        catch { section.error = error.localizedDescription }
+                    }
+                } message: { _ in
+                    Text("O arquivo sai do cofre em todos os aparelhos.")
+                }
         }
     }
 
@@ -118,15 +153,23 @@ struct AttachmentsSection: View {
         }
     }
 
-    private func addPhoto(_ picked: PhotosPickerItem) {
+    /// One at a time, so several photos are not all in memory together.
+    private func addPhotos(_ picked: [PhotosPickerItem]) {
+        error = nil
+        let stamp = Self.stamp()
         Task {
-            defer { photo = nil }
-            guard let data = try? await picked.loadTransferable(type: Data.self) else {
-                error = "Não foi possível ler a foto."
-                return
+            for (index, item) in picked.enumerated() {
+                let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .jpeg
+                let number = picked.count > 1 ? " \(index + 1)" : ""
+                let name = "Foto \(stamp)\(number).\(type.preferredFilenameExtension ?? "jpg")"
+                working = name
+                guard let data = try? await item.loadTransferable(type: Data.self) else {
+                    error = "Não foi possível ler uma das fotos."
+                    continue
+                }
+                await store(data: data, fileName: name, type: type.identifier)
             }
-            let type = picked.supportedContentTypes.first ?? .jpeg
-            add(data: data, fileName: "Foto \(Self.stamp()).\(type.preferredFilenameExtension ?? "jpg")", type: type.identifier)
+            working = nil
         }
     }
 
@@ -143,17 +186,21 @@ struct AttachmentsSection: View {
     }
 
     private func add(data: Data, fileName: String, type: String) {
+        error = nil
+        working = fileName
+        Task {
+            await store(data: data, fileName: fileName, type: type)
+            working = nil
+        }
+    }
+
+    private func store(data: Data, fileName: String, type: String) async {
         guard data.count <= AttachmentRef.maximumSize else {
             error = "“\(fileName)” tem \(AttachmentFormatting.size(data.count)): \(AttachmentFormatting.tooLargeMessage)"
             return
         }
-        error = nil
-        working = fileName
-        Task {
-            do { try await session.addAttachment(to: item.id, fileName: fileName, contentType: type, data: data) }
-            catch { self.error = "“\(fileName)” não foi adicionado: \(error.localizedDescription)" }
-            working = nil
-        }
+        do { try await session.addAttachment(to: item.id, fileName: fileName, contentType: type, data: data) }
+        catch { self.error = "“\(fileName)” não foi adicionado: \(error.localizedDescription)" }
     }
 
     private static func stamp() -> String {

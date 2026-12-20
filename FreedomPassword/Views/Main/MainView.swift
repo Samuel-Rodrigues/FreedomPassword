@@ -144,6 +144,8 @@ struct MainView: View {
             #if DEBUG
             // Screenshots: `-debugSelectItem <title>` selects that item (after the demo vault fills in).
             if UserDefaults.standard.bool(forKey: "debugShowMedia") { sidebar = .kind(.mediaAlbum) }
+            if UserDefaults.standard.bool(forKey: "debugShowDocuments") { sidebar = .kind(.document) }
+            if UserDefaults.standard.bool(forKey: "debugNewDocument") { editor = .new(.document) }
             if let title = UserDefaults.standard.string(forKey: "debugSelectItem") {
                 try? await Task.sleep(for: .seconds(1))
                 select(session.items.first { $0.title == title }?.id)

@@ -582,3 +582,14 @@ alvos de 44 pt, nada só por arrastar, erro junto do arquivo.
 5. **iPhone — álbuns e galeria:** aba nova **Mídias** (cinco abas no total); álbuns em duas colunas, galeria em três.
 6. **iPhone — álbum:** "+" abre Escolher do Fotos, Tirar foto ou gravar, Escanear documento e Escolher arquivo.
 7. **iPhone — ver foto ou vídeo:** deslizar ou setas, pinça para ampliar, tira de miniaturas, compartilhar e apagar.
+
+## 21. Documentos (0.12)
+
+- **Tipo novo de item** entre Cartões e Mídias, ícone `person.text.rectangle`: RG, CNH, passaporte, CPF, título, certidão,
+  carteira de trabalho, plano de saúde, veículo ou outro. Escolher o tipo preenche o título, se você não escreveu um.
+- **Campos:** número (oculto, como uma senha), nome no documento, órgão emissor, emissão e validade (opcionais) e notas.
+- **Anexos** da §18: fotos, PDFs e, no iPhone, escanear. Não passam pela trava de Mídias.
+- **Validade:** a lista mostra "Válido até…", "Vence em N dias" (a partir de 60) ou "Venceu em…"; o detalhe repete o aviso com
+  ícone, laranja ou vermelho.
+- **Sensível por padrão:** documento novo já nasce com "Item sensível" ligado (Touch ID / Face ID); dá para desligar.
+- O número não aparece na lista nem entra na busca.

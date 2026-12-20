@@ -51,7 +51,11 @@ struct VaultListView: View {
                 ItemDetailView(itemID: id)
             }
             .sheet(item: $editor) { request in
-                ItemEditorView(request: request) { item in try session.save(item) }
+                ItemEditorView(request: request) { item in
+                    try session.save(item)
+                    // New ones open at once: the photos and files are added there.
+                    if case .new = request, item.kind == .document || item.kind == .mediaAlbum { path = [item.id] }
+                }
             }
             .confirmationDialog("Apagar “\(pendingDelete?.title ?? "")” de vez?",
                                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),

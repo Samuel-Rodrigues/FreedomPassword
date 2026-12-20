@@ -49,6 +49,8 @@ struct SidebarView: View {
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar) // the list scrolls under it in a short window
         }
     }
 

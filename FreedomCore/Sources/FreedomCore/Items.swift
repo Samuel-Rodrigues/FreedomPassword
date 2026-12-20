@@ -8,9 +8,11 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable {
     case vaultGroup
     /// An album of photos ("Mídias", 0.11). The photos are the item's attachments.
     case mediaAlbum
+    /// A personal document (0.12): see `DocumentItem`.
+    case document
 
     /// The kinds people create and list (everything but `vaultGroup`).
-    public static let itemKinds: [ItemKind] = [.login, .secureNote, .card, .mediaAlbum]
+    public static let itemKinds: [ItemKind] = [.login, .secureNote, .card, .document, .mediaAlbum]
 }
 
 public struct LoginItem: Codable, Sendable, Equatable {
@@ -188,6 +190,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
     case card(CardItem)
     case vaultGroup(VaultGroup)
     case mediaAlbum(MediaAlbum)
+    case document(DocumentItem)
 
     public var kind: ItemKind {
         switch self {
@@ -196,6 +199,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .card: .card
         case .vaultGroup: .vaultGroup
         case .mediaAlbum: .mediaAlbum
+        case .document: .document
         }
     }
 
@@ -206,6 +210,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .card(let item): item.title
         case .vaultGroup(let group): group.name
         case .mediaAlbum(let album): album.title
+        case .document(let document): document.title
         }
     }
 
@@ -222,6 +227,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .card: self = .card(try container.decode(CardItem.self, forKey: .data))
         case .vaultGroup: self = .vaultGroup(try container.decode(VaultGroup.self, forKey: .data))
         case .mediaAlbum: self = .mediaAlbum(try container.decode(MediaAlbum.self, forKey: .data))
+        case .document: self = .document(try container.decode(DocumentItem.self, forKey: .data))
         }
     }
 
@@ -234,6 +240,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .card(let item): try container.encode(item, forKey: .data)
         case .vaultGroup(let group): try container.encode(group, forKey: .data)
         case .mediaAlbum(let album): try container.encode(album, forKey: .data)
+        case .document(let document): try container.encode(document, forKey: .data)
         }
     }
 }

@@ -61,6 +61,9 @@ struct ItemEditorView: View {
                 case .secureNote: noteFields
                 case .mediaAlbum: notesSection("Notas", minHeight: 80)
                 case .card: cardFields
+                case .document:
+                    DocumentFields(draft: $draft)
+                    notesSection("Notas")
                 case .vaultGroup: EmptyView()
                 }
                 Section {
@@ -111,6 +114,7 @@ struct ItemEditorView: View {
         case .card: "Ex.: Cartão de crédito"
         case .vaultGroup: "Ex.: Trabalho"
         case .mediaAlbum: "Ex.: Documentos do carro"
+        case .document: "Ex.: CNH, Passaporte"
         }
     }
 

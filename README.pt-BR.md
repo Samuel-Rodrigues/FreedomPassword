@@ -37,6 +37,7 @@ Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do 
 - **Itens apagados**: o que você apaga fica 30 dias numa lixeira, com opção de restaurar; exclusões vindas do iCloud também passam por ela.
 - **Backup do cofre** (Arquivo › Backup do cofre…): exporte uma cópia criptografada para guardar fora do iCloud e restaure dela os itens que sumiram.
 - **Anexos**: fotos, PDFs e arquivos até 50 MB em qualquer item, criptografados e sincronizados pelo iCloud (cada aparelho baixa só o que abrir); no iPhone, dá para escanear documentos.
+- **Documentos**: CNH, RG, passaporte e outros, com validade, aviso de vencimento e fotos ou PDFs anexados.
 - **Mídias**: álbuns de fotos criptografados, com galeria por mês e tela cheia; álbuns sensíveis ficam ocultos até o Touch ID ou Face ID.
 - **Cofres**: separe os itens em grupos (Pessoal, Trabalho, Família…) com nome, cor e ícone, e veja um de cada vez ou todos juntos. Tudo fica no mesmo cofre criptografado do iCloud.
 - **Passkeys**: crie e use passkeys pelo preenchimento automático do Mac e do iPhone; ficam dentro do login, criptografadas, e sincronizam pelo iCloud.

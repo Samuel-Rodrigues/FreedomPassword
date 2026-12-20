@@ -587,7 +587,7 @@ private struct ZoomablePhoto: UIViewRepresentable {
 }
 
 /// The system camera for one photo; it goes straight to the vault, not to the Photos library.
-private struct CameraPicker: UIViewControllerRepresentable {
+struct CameraPicker: UIViewControllerRepresentable {
     let done: (UIImage?) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }

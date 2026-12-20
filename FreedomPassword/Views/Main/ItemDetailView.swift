@@ -16,6 +16,7 @@ struct ItemDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 header
+                ValidityBanner(validity: item.documentValidity)
                 if case .mediaAlbum(let album) = item.content {
                     MediaAlbumSection(item: item, notes: album.notes, protect: protect)
                 } else {
@@ -71,6 +72,7 @@ struct ItemDetailView: View {
         switch item.content {
         case .login(let login): ItemFormatting.domain(of: login.urls.first) ?? item.kind.singularName
         case .mediaAlbum: item.requiresConfirmation ? "Álbum" : MediaLibrary.summary(of: item)
+        case .document(let document): document.documentType.title
         default: item.kind.singularName
         }
     }
@@ -106,6 +108,8 @@ struct ItemDetailView: View {
             NotesSection(text: note.text, title: "nota", handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
         case .card(let card):
             NotesSection(text: card.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
+        case .document(let document):
+            NotesSection(text: document.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
         case .vaultGroup, .mediaAlbum:
             EmptyView()
         }
@@ -152,6 +156,22 @@ struct ItemDetailView: View {
             }
             if !card.pin.isEmpty {
                 specs.append(FieldSpec(label: "PIN", value: card.pin, isSecret: true, copyMessage: "PIN copiado"))
+            }
+        case .document(let document):
+            if !document.number.isEmpty {
+                specs.append(FieldSpec(label: "número", value: document.number, isSecret: true, copyMessage: "Número copiado"))
+            }
+            if !document.holderName.isEmpty {
+                specs.append(FieldSpec(label: "nome no documento", value: document.holderName, copyMessage: "Nome copiado"))
+            }
+            if !document.issuer.isEmpty {
+                specs.append(FieldSpec(label: "órgão emissor", value: document.issuer, copyMessage: "Órgão emissor copiado"))
+            }
+            if let day = document.issuedOn {
+                specs.append(FieldSpec(label: "emissão", value: day.formatted, copyMessage: "Data de emissão copiada"))
+            }
+            if let day = document.expiresOn {
+                specs.append(FieldSpec(label: "validade", value: day.formatted, copyMessage: "Validade copiada"))
             }
         }
         return specs

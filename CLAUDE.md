@@ -312,6 +312,15 @@ scripts/instalar.sh --abrir
 - Demo: `-debugDemoVault YES -debugShowMedia YES -mediaMode albums|gallery`, `-debugMediaSheet viewer|<pasta>` (Debug).
 - Build do simulador precisa de assinatura local: com `CODE_SIGNING_ALLOWED=NO` o app do iPhone fecha ao abrir.
 
+## Documentos (0.12)
+- `FreedomCore/Documents`: `DocumentItem` (conteúdo `.document`), `DocumentType` (gravado como texto: tipo desconhecido é
+  preservado) e `CalendarDay` (dia sem hora nem fuso). `fullFetchLevel` 3 relê a zona uma vez.
+- `Shared/Models/DocumentPresentation.swift` (nomes pt-BR, `DocumentValidity`) e `Shared/Views/DocumentViews.swift`
+  (`DocumentFields` serve aos dois editores, `ValidityBanner`). Fotos e arquivos = anexos comuns do item.
+- **Lição (20/12/2026):** `photosPicker`, `fileImporter`, `sheet` etc. nunca num `Section` de `List`: o SwiftUI os repete em
+  cada linha e nada abre. No `AttachmentsSection` do iPhone eles ficam no cabeçalho da seção.
+- `ItemDraft(kind: .document)` já começa com `requiresConfirmation`. Demo: `-debugShowDocuments YES`, `-debugNewDocument YES`.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

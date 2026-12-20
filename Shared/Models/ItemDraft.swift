@@ -17,12 +17,19 @@ nonisolated struct ItemDraft: Equatable {
     var expirationYear: Int?
     var securityCode = ""
     var pin = ""
+    var documentType = DocumentType.other.rawValue
+    var documentNumber = ""
+    var holderName = ""
+    var issuer = ""
+    var issuedOn: CalendarDay?
+    var expiresOn: CalendarDay?
     /// The "Cofre" (nil = "Sem cofre").
     var groupID: UUID?
 
     init(kind: ItemKind, groupID: UUID? = nil) {
         self.kind = kind
         self.groupID = groupID
+        requiresConfirmation = kind == .document // numbers and scans of IDs: sensitive unless turned off
     }
 
     init(item: VaultItem) {
@@ -54,10 +61,26 @@ nonisolated struct ItemDraft: Equatable {
         case .mediaAlbum(let album):
             title = album.title
             notes = album.notes
+        case .document(let document):
+            title = document.title
+            documentType = document.type
+            documentNumber = document.number
+            holderName = document.holderName
+            issuer = document.issuer
+            issuedOn = document.issuedOn
+            expiresOn = document.expiresOn
+            notes = document.notes
         }
     }
 
     var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Picks the document type and, unless the user wrote a title of their own, names the item after it.
+    mutating func chooseDocumentType(_ type: DocumentType) {
+        let current = DocumentType(rawValue: documentType) ?? .other
+        if trimmedTitle.isEmpty || title == current.suggestedTitle { title = type.suggestedTitle }
+        documentType = type.rawValue
+    }
 
     /// Error for the 2FA field, or nil when it is empty or valid.
     var oneTimePasswordProblem: String? {
@@ -91,6 +114,12 @@ nonisolated struct ItemDraft: Equatable {
             return .vaultGroup(VaultGroup(name: trimmedTitle))
         case .mediaAlbum:
             return .mediaAlbum(MediaAlbum(title: trimmedTitle, notes: notes))
+        case .document:
+            return .document(DocumentItem(
+                title: trimmedTitle, type: documentType, number: documentNumber.trimmingCharacters(in: .whitespacesAndNewlines),
+                holderName: holderName.trimmingCharacters(in: .whitespacesAndNewlines),
+                issuer: issuer.trimmingCharacters(in: .whitespacesAndNewlines),
+                issuedOn: issuedOn, expiresOn: expiresOn, notes: notes))
         }
     }
 

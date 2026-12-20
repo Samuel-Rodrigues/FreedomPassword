@@ -58,6 +58,22 @@ enum DemoVault {
         try session.moveItems(["E-mail da empresa", "Loja Online"].compactMap { byTitle[$0] }, toGroup: work.id)
         try session.moveItems(["Banco Exemplo", "E-mail", "Streaming", "Documentos", "Cartão de crédito"]
             .compactMap { byTitle[$0] }, toGroup: personal.id)
+        // Sample documents (0.12): one expiring soon, one valid, one expired.
+        let today = CalendarDay.calendar
+        for (title, type, number, issuer, days) in [("CNH", DocumentType.driverLicense, "00000000000", "Detran SP", 25),
+                                                    ("Passaporte", .passport, "XX000000", "Polícia Federal", 2_000),
+                                                    ("Carteirinha do plano", .healthCard, "0000 0000 0000", "Saúde Exemplo", -40)] {
+            let expires = today.date(byAdding: .day, value: days, to: .now).map { CalendarDay($0) }
+            var item = VaultItem(content: .document(DocumentItem(
+                title: title, type: type.rawValue, number: number, holderName: "ANA EXEMPLO", issuer: issuer,
+                issuedOn: CalendarDay(year: 2022, month: 3, day: 14), expiresOn: expires)),
+                requiresConfirmation: type != .healthCard)
+            item.groupID = personal.id
+            try session.save(item)
+            if type == .driverLicense {
+                try await session.addAttachment(to: item.id, fileName: "CNH frente.png", contentType: "public.png", data: sampleImage())
+            }
+        }
         // Screenshots: `-debugScope Trabalho` opens with that cofre chosen.
         let wanted = UserDefaults.standard.string(forKey: "debugScope")
         session.scope = session.groups.first { $0.title == wanted }.map { .group($0.id) } ?? .all
