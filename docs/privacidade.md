@@ -1,13 +1,13 @@
 # Política de privacidade do Freedom Password
 
-*Última atualização: 16 de dezembro de 2026*
+*Última atualização: 20 de dezembro de 2026*
 
 O Freedom Password é um gerenciador de senhas para Mac e iPhone. O resumo desta política é simples: **o autor do app
 não coleta, não recebe e não consegue ler nenhum dado seu.**
 
 ## O que fica onde
 
-- **No seu aparelho:** o cofre com as suas senhas, notas, cartões, passkeys e anexos, sempre criptografado (AES-256-GCM).
+- **No seu aparelho:** o cofre com as suas senhas, notas, cartões, documentos, fotos, passkeys e anexos, sempre criptografado (AES-256-GCM).
   A chave que abre o cofre vem da sua senha mestra combinada com a sua Chave Secreta, e nenhuma das duas sai dos seus
   aparelhos.
 - **No seu iCloud (se você ligar a sincronização):** uma cópia do cofre, já criptografada, no banco de dados privado da

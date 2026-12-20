@@ -1,6 +1,6 @@
 # App Store — textos do Freedom Password (iPhone)
 
-Idioma principal: Português (Brasil). Prints em `docs/appstore/prints/` (1320 × 2868, iPhone de 6,9").
+Idioma principal: Português (Brasil). Prints enviados: `docs/appstore/prints-6.3/` (1206 × 2622, iPhone de 6,3").
 
 ## Nome (até 30)
 Freedom Password
@@ -9,13 +9,13 @@ Freedom Password
 Senhas no seu próprio iCloud
 
 ## Texto promocional (até 170)
-Novo: Cofres. Separe senhas em Pessoal, Trabalho, Família e quantos mais quiser, e veja um de cada vez ou tudo junto.
+Novo: Documentos e Mídias. Guarde CNH, passaporte e fotos criptografados, com aviso quando um documento estiver para vencer.
 
 ## Palavras-chave (até 100, separadas por vírgula, sem espaço)
-senha,senhas,gerenciador,cofre,2FA,autenticador,passkey,preencher,gerador,segurança,criptografia
+senha,gerenciador,cofre,2FA,autenticador,passkey,gerador,segurança,documentos,CNH,passaporte,fotos
 
 ## Descrição (até 4000)
-O Freedom Password guarda suas senhas, códigos de verificação em duas etapas, passkeys, cartões e notas num cofre criptografado que fica só nos seus aparelhos e no seu próprio iCloud. Sem conta, sem servidor de terceiros, sem anúncios e sem rastreamento.
+O Freedom Password guarda suas senhas, códigos de verificação em duas etapas, passkeys, cartões, documentos, fotos e notas num cofre criptografado que fica só nos seus aparelhos e no seu próprio iCloud. Sem conta, sem servidor de terceiros, sem anúncios e sem rastreamento.
 
 DOIS SEGREDOS, SÓ SEUS
 O cofre é aberto pela sua senha mestra junto com uma Chave Secreta gerada no seu aparelho. As duas nunca saem dos seus aparelhos. Tudo é criptografado com AES-256 antes de ir para o iCloud, então nem a Apple nem o autor do app conseguem ler o seu cofre. Um Kit de Emergência em PDF guarda a Chave Secreta para você.
@@ -38,8 +38,14 @@ Senhas aleatórias ou frases-senha em português, fáceis de digitar e difíceis
 VIGILÂNCIA
 Veja quais senhas estão fracas ou repetidas. Quando você pedir, o app confere se alguma apareceu em vazamentos conhecidos (Have I Been Pwned) enviando só os 5 primeiros caracteres do resumo de cada senha. A comparação é feita no iPhone.
 
+DOCUMENTOS
+CNH, RG, passaporte, CPF, certidões e outros, com número, emissão e validade. A lista mostra quando um documento está para vencer ou já venceu.
+
+MÍDIAS
+Álbuns de fotos criptografados, com galeria por mês. Para abrir, o app pede a senha mestra mesmo com o cofre aberto.
+
 ANEXOS
-Guarde fotos, PDFs e documentos escaneados com a câmera dentro de qualquer item, criptografados.
+Guarde fotos, PDFs e documentos escaneados com a câmera dentro de logins, notas, cartões e documentos, criptografados. Até 50 MB por arquivo.
 
 PRIVACIDADE EM PRIMEIRO LUGAR
 • Itens sensíveis pedem Face ID para mostrar, copiar ou editar.
@@ -55,8 +61,10 @@ Código aberto: você pode conferir como tudo funciona.
 
 Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
 
-## Novidades desta versão (0.10.0)
-Cofres: separe seus itens em grupos como Pessoal, Trabalho e Família, cada um com nome, cor e ícone. Toque no título da aba Cofre para escolher um cofre ou ver todos juntos.
+## Novidades desta versão (0.12.0)
+• Documentos: guarde CNH, RG, passaporte e outros, com validade e aviso de vencimento.
+• Mídias: álbuns de fotos criptografados, com galeria. Pedem a senha mestra mesmo com o cofre aberto.
+• Anexos: "Escolher foto" voltou a abrir, aceita várias fotos de uma vez e há também "Tirar foto".
 
 ## URLs
 - Suporte: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
@@ -87,5 +95,7 @@ Secret Key and offers an Emergency Kit PDF, then opens the empty vault. Add item
   button above the keyboard on any login page in Safari.
 - "Verificar agora" in Vigilância queries api.pwnedpasswords.com with only the first 5 characters of each password's
   SHA-1 hash (k-anonymity).
+- Mídias (photo albums) asks for the same master password again, by design, even while the vault is open.
+- Camera: QR codes, document scanning and photos, only when the user taps those options. Everything is stored encrypted.
 - The app uses only Apple's built-in cryptography (CryptoKit, CommonCrypto).
 - The UI is in Brazilian Portuguese.
