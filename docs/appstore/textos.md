@@ -61,10 +61,11 @@ Código aberto: você pode conferir como tudo funciona.
 
 Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
 
-## Novidades desta versão (0.12.0)
-• Documentos: guarde CNH, RG, passaporte e outros, com validade e aviso de vencimento.
-• Mídias: álbuns de fotos criptografados, com galeria. Pedem a senha mestra mesmo com o cofre aberto.
-• Anexos: "Escolher foto" voltou a abrir, aceita várias fotos de uma vez e há também "Tirar foto".
+## Novidades desta versão (0.13.0)
+• Vídeos nas Mídias: guarde vídeos junto das fotos, criptografados, até 50 MB cada, com capa e duração.
+• Reduzir qualidade: um vídeo maior que 50 MB pode ser guardado numa cópia menor; o original não muda.
+• Reprodução protegida: o vídeo toca direto da memória, sem gravar nada decifrado no aparelho.
+• A câmera do álbum agora também grava vídeo, direto para o cofre.
 
 ## URLs
 - Suporte: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
