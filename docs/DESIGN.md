@@ -631,7 +631,7 @@ Prévia: quadro "Freedom Password — layouts", linha "Navegador" (5 telas).
 4. **iPhone — site:** cartão "Login deste site" acima do endereço, com "Preencher".
 5. **iPhone — abas:** cartões em duas colunas, Abas | Privadas, "Fechar todas" e "Concluído".
 
-### 22.4 Trava com a senha mestra (pedido em 24/12/2026, depois da 0.14.0)
+### 22.4 Trava com a senha mestra (0.14.1)
 - Como nas Mídias (§20.3): mesmo com o cofre aberto, entrar no Navegador pede a **senha mestra** (nunca Touch ID / Face ID).
 - Tranca de novo: ao bloquear o cofre, em "Trancar Navegador", após 5 minutos sem uso e, no iPhone, ao sair do app. Tocar,
   rolar, digitar ou ver um vídeo com som conta como uso; uma página sozinha não mantém o Navegador aberto.
