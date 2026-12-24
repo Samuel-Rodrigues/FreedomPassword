@@ -9,7 +9,7 @@ Freedom Password
 Senhas no seu próprio iCloud
 
 ## Texto promocional (até 170)
-Novo: Navegador. Abra sites no app, com abas e favoritos criptografados no seu iCloud, e preencha senhas e códigos 2FA só no site certo.
+Novo: Menus trancados. Esconda Mídias e Navegador com uma senha só deles. Para ver de novo, digite a senha em Buscar.
 
 ## Palavras-chave (até 100, separadas por vírgula, sem espaço)
 senha,gerenciador,cofre,2FA,autenticador,passkey,gerador,segurança,documentos,CNH,passaporte,fotos
@@ -47,6 +47,9 @@ CNH, RG, passaporte, CPF, certidões e outros, com número, emissão e validade.
 MÍDIAS
 Álbuns de fotos criptografados, com galeria por mês. Para abrir, o app pede a senha mestra mesmo com o cofre aberto.
 
+MENUS TRANCADOS
+Quer mais privacidade? Em Ajustes, escolha esconder Mídias, Navegador ou os dois com uma senha só deles. Os menus somem da barra, e os álbuns saem das listas e da busca. Para ver de novo, digite essa senha, ou a senha mestra, em Buscar. Eles se escondem sozinhos ao sair do app, ao bloquear o cofre e depois de 5 minutos sem uso.
+
 ANEXOS
 Guarde fotos, PDFs e documentos escaneados com a câmera dentro de logins, notas, cartões e documentos, criptografados. Até 50 MB por arquivo.
 
@@ -64,10 +67,13 @@ Código aberto: você pode conferir como tudo funciona.
 
 Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
 
-## Novidades desta versão (0.14.1)
-• O Navegador agora pede a senha mestra para abrir, mesmo com o cofre aberto, como as Mídias.
-• Ele tranca de novo depois de 5 minutos sem uso, ao sair do app ou no botão "Trancar Navegador".
-• As páginas abertas esperam 10 minutos e voltam como estavam depois da senha.
+## Novidades desta versão (0.15.0)
+• Menus trancados: em Ajustes, esconda Mídias, Navegador ou os dois com uma senha só deles. Para ativar, o app também pede a senha mestra.
+• Os menus somem da barra, e os álbuns saem das listas, da busca e de "Itens apagados".
+• Para ver de novo, digite em Buscar a senha dos menus ou a senha mestra e toque em buscar.
+• Eles se escondem sozinhos ao sair do app, ao bloquear o cofre e depois de 5 minutos sem uso.
+• O campo Buscar agora fica sempre visível no Cofre.
+• Usa o app também no Mac ou em outro iPhone? Atualize todos: versões anteriores continuam mostrando os menus.
 
 ## URLs
 - Suporte: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
@@ -102,8 +108,14 @@ Secret Key and offers an Emergency Kit PDF, then opens the empty vault. Add item
 - Navegador (browser tab) is a general web browser built on WKWebView. It opens only HTTPS pages. Tabs and favorites are
   encrypted in the vault and synced through the user's own iCloud; private tabs are never saved. The developer receives no
   browsing data. Logins are offered only on the site they belong to and are filled only after the user taps "Preencher".
-- Mídias (photo albums) and, new in this version, Navegador ask for the same master password again, by design, even while
-  the vault is open. Navegador locks again after 5 minutes without use and whenever the app leaves the screen.
+- Mídias (photo albums) and Navegador ask for the same master password again, by design, even while the vault is open. They
+  lock again after 5 minutes without use and whenever the app leaves the screen.
+- New in this version: "Menus trancados" (locked menus), an optional privacy feature, off by default and described in the App
+  Store text. It lets users hide their own Mídias and/or Navegador tabs. It hides no other content or functionality.
+  To turn it on: Ajustes › Menus trancados, choose the menus, type a new password twice (6+ characters, different from the
+  master password), type the master password and tap "Ativar". The chosen tabs disappear.
+  To show them again: in the Cofre tab, type that password (or the master password) in "Buscar" and tap the search key.
+  To turn it off: Ajustes › Menus trancados, type either password and switch it off.
 - Camera: QR codes, document scanning and photos, only when the user taps those options. Everything is stored encrypted.
 - The app uses only Apple's built-in cryptography (CryptoKit, CommonCrypto).
 - The UI is in Brazilian Portuguese.
