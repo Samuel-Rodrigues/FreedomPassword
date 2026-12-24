@@ -354,6 +354,22 @@ scripts/instalar.sh --abrir
 - Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
   para a frente antes da captura.
 
+## Menus trancados (próxima versão, 0.15)
+- DESIGN §23. `FreedomCore/MenuLock` (menus escolhidos + verificador PBKDF2 com sal próprio; nunca a senha) é **um item só** do cofre
+  (`ItemKind.menuLock`, ID derivado, `VaultItem.isSingleton` como o `.browser`): fora de listas e restauração; exclusão vinda do
+  iCloud o põe de volta. `fullFetchLevel` 5 relê a zona uma vez.
+- `VaultSession`: `isHidden(_:)`, `openMenus(password:)` (senha dos menus ou mestra), `hideMenus`, `lockMenus`, `setLockedMenus`. **Ligar
+  ou incluir um menu pede a senha mestra**: sem isso, quem achasse o cofre aberto criaria a própria senha e abriria Mídias. Abertos pela
+  busca, os menus fecham juntos (5 min sem uso de nenhum, `opensWithMenus`).
+- Álbuns escondidos: telas usam `listedItems`/`scopedItems`/`listedKinds`, nunca `items`. `emptyTrash` e `deleteGroup` não apagam o que
+  está escondido. A busca não repete o texto digitado na tela (pode ser a senha).
+- **Lições (24/12/2026):** (1) no iOS 17 o `TabView` reaproveita as telas pela posição: aba que entra ou sai deixa outra em branco. A
+  barra é um `UITabBarController` (`MainTabView`), uma tela fixa por aba. (2) Passe os objetos do app um a um às telas dele:
+  `environment(\.self, …)` as deixa fora do VoiceOver no iOS 27. (3) No Mac o `onSubmit(of: .search)` não é chamado (macOS 27): o
+  Return do campo vem de um monitor de teclado (`SearchReturnKey`).
+- Demo: `-debugLockMenus <senha>` (com `-debugDemoVault YES`; `-debugDemoPassword <senha>` define a mestra). Para testar no Mac sem
+  confundir com o app instalado: copie o `.app`, troque o `CFBundleIdentifier`, tire `PlugIns` e assine com `codesign -s -`.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

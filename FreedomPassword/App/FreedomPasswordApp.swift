@@ -71,7 +71,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            ForEach(ItemKind.itemKinds, id: \.self) { kind in
+            ForEach(session.listedKinds, id: \.self) { kind in
                 Button(kind.newItemTitle) { actions?.newItem(kind) }
                     .keyboardShortcut(kind == .login ? KeyboardShortcut("n") : nil)
                     .disabled(actions == nil)
@@ -118,23 +118,25 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("w")
         }
-        CommandMenu("Navegador") {
-            Button("Nova aba") { browser?.newTab() }.keyboardShortcut("t").disabled(browser == nil)
-            Button("Nova aba privada") { browser?.newPrivateTab() }
-                .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(browser == nil)
-            Button("Reabrir aba fechada") { browser?.reopenTab?() }
-                .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(browser?.reopenTab == nil)
-            Divider()
-            Button("Ir para o endereço") { browser?.focusAddress() }
-                .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(browser == nil)
-            Button("Recarregar") { browser?.reload?() }.keyboardShortcut("r").disabled(browser?.reload == nil)
-            Button("Voltar") { browser?.goBack?() }.keyboardShortcut("[").disabled(browser?.goBack == nil)
-            Button("Avançar") { browser?.goForward?() }.keyboardShortcut("]").disabled(browser?.goForward == nil)
-            Divider()
-            Button("Logins deste site") { browser?.showLogins?() }
-                .keyboardShortcut("\\").disabled(browser?.showLogins == nil)
-            Button("Adicionar ou remover favorito") { browser?.toggleFavorite?() }
-                .keyboardShortcut("d").disabled(browser?.toggleFavorite == nil)
+        if !session.isHidden(.browser) {
+            CommandMenu("Navegador") {
+                Button("Nova aba") { browser?.newTab() }.keyboardShortcut("t").disabled(browser == nil)
+                Button("Nova aba privada") { browser?.newPrivateTab() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(browser == nil)
+                Button("Reabrir aba fechada") { browser?.reopenTab?() }
+                    .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(browser?.reopenTab == nil)
+                Divider()
+                Button("Ir para o endereço") { browser?.focusAddress() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(browser == nil)
+                Button("Recarregar") { browser?.reload?() }.keyboardShortcut("r").disabled(browser?.reload == nil)
+                Button("Voltar") { browser?.goBack?() }.keyboardShortcut("[").disabled(browser?.goBack == nil)
+                Button("Avançar") { browser?.goForward?() }.keyboardShortcut("]").disabled(browser?.goForward == nil)
+                Divider()
+                Button("Logins deste site") { browser?.showLogins?() }
+                    .keyboardShortcut("\\").disabled(browser?.showLogins == nil)
+                Button("Adicionar ou remover favorito") { browser?.toggleFavorite?() }
+                    .keyboardShortcut("d").disabled(browser?.toggleFavorite == nil)
+            }
         }
         CommandMenu("Cofre") {
             Button("Bloquear") { session.lock() }

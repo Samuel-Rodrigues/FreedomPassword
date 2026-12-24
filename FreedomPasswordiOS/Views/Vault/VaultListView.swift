@@ -7,6 +7,7 @@ struct VaultListView: View {
     @Environment(VaultSession.self) private var session
     @State private var filter: SidebarSelection = .all
     @State private var search = ""
+    @State private var isSearching = false
     @State private var path: [UUID] = []
     @State private var editor: EditorRequest?
     @State private var pendingDelete: VaultItem?
@@ -46,7 +47,8 @@ struct VaultListView: View {
             // Inline: iOS draws the title with a ▾ and opens this menu (a large title has no menu).
             .navigationBarTitleDisplayMode(.inline)
             .toolbarTitleMenu { scopeMenu }
-            .searchable(text: $search, prompt: "Buscar")
+            .searchable(text: $search, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar")
+            .opensLockedMenus(from: $search, isPresented: $isSearching)
             .toolbar { toolbar }
             .navigationDestination(for: UUID.self) { id in
                 ItemDetailView(itemID: id)
@@ -77,6 +79,8 @@ struct VaultListView: View {
                 Button("OK") {}
             } message: { Text(errorMessage ?? "") }
             .copyToast()
+            .menusVisibleNotice()
+            .onChange(of: session.isHidden(.media)) { _, hidden in if hidden { leaveAlbums() } }
             .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
             .sheet(isPresented: $showGroupManager) { GroupManagerView() }
             .sheet(isPresented: $showGenerator) {
@@ -104,7 +108,7 @@ struct VaultListView: View {
         Picker("Cofre", selection: $session.scope) {
             scopeLabel(.all, known: known).tag(VaultScope.all)
             ForEach(session.groups) { group in scopeLabel(.group(group.id), known: known).tag(VaultScope.group(group.id)) }
-            if !session.groups.isEmpty && session.items.contains(where: { VaultScope.ungrouped.includes($0, knownGroups: known) }) {
+            if !session.groups.isEmpty && session.listedItems.contains(where: { VaultScope.ungrouped.includes($0, knownGroups: known) }) {
                 scopeLabel(.ungrouped, known: known).tag(VaultScope.ungrouped)
             }
         }
@@ -118,7 +122,7 @@ struct VaultListView: View {
 
     private func scopeLabel(_ scope: VaultScope, known: Set<UUID>) -> some View {
         let look = ScopePresentation(scope, session: session)
-        let count = session.items.count { scope.includes($0, knownGroups: known) }
+        let count = session.listedItems.count { scope.includes($0, knownGroups: known) }
         return Label("\(look.title) (\(count))", systemImage: look.systemName)
     }
 
@@ -135,7 +139,7 @@ struct VaultListView: View {
                 Picker("Mostrar", selection: $filter) {
                     Label("Todos", systemImage: "square.stack").tag(SidebarSelection.all)
                     Label("Favoritos", systemImage: "star").tag(SidebarSelection.favorites)
-                    ForEach(ItemKind.itemKinds, id: \.self) { kind in
+                    ForEach(session.listedKinds, id: \.self) { kind in
                         Label(kind.pluralName, systemImage: kind.symbolName).tag(SidebarSelection.kind(kind))
                     }
                     Label("Itens apagados (\(session.trashedItems.count))", systemImage: "trash").tag(SidebarSelection.trash)
@@ -149,7 +153,7 @@ struct VaultListView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                ForEach(ItemKind.itemKinds, id: \.self) { kind in
+                ForEach(session.listedKinds, id: \.self) { kind in
                     Button { editor = .new(kind) } label: { Label(kind.newItemTitle, systemImage: kind.symbolName) }
                 }
                 Section {
@@ -206,7 +210,9 @@ struct VaultListView: View {
     @ViewBuilder
     private var emptyState: some View {
         if !search.isEmpty {
-            ContentUnavailableView.search(text: search)
+            // Without repeating the text: it may be a password (§23.1).
+            ContentUnavailableView("Nada encontrado", systemImage: "magnifyingglass",
+                                   description: Text("Confira a escrita ou busque por outra palavra."))
         } else if case .kind(let kind) = filter {
             ContentUnavailableView {
                 Label(kind.emptyTitle, systemImage: kind.symbolName)
@@ -289,6 +295,18 @@ struct VaultListView: View {
     private func moveToTrash(_ item: VaultItem) {
         do { try session.moveToTrash(id: item.id) } catch { errorMessage = error.localizedDescription }
         path.removeAll { $0 == item.id }
+    }
+
+    /// Mídias became a hidden menu: nothing of an album stays on screen.
+    private func leaveAlbums() {
+        path.removeAll { session.item(id: $0)?.kind == .mediaAlbum }
+        if filter == .kind(.mediaAlbum) { filter = .all }
+        switch editor {
+        case .new(.mediaAlbum): editor = nil
+        case .edit(let item) where item.kind == .mediaAlbum: editor = nil
+        default: break
+        }
+        if pendingDelete?.kind == .mediaAlbum { pendingDelete = nil }
     }
 
     private func restore(_ item: VaultItem) {

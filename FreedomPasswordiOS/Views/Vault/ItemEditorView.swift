@@ -47,7 +47,7 @@ struct ItemEditorView: View {
                     Section("Notas") { TextEditor(text: $draft.notes).frame(minHeight: 80) }
                 case .mediaAlbum:
                     Section("Notas") { TextEditor(text: $draft.notes).frame(minHeight: 80) }
-                case .vaultGroup, .browser: EmptyView()
+                case .vaultGroup, .browser, .menuLock: EmptyView()
                 }
                 Section {
                     Toggle("Item sensível", isOn: $draft.requiresConfirmation)

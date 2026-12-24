@@ -143,7 +143,7 @@ nonisolated enum ItemQuery {
         case .card(let card): [card.title, card.cardholderName]
         case .vaultGroup(let group): [group.name]
         case .mediaAlbum(let album): [album.title]
-        case .browser: []
+        case .browser, .menuLock: []
         case .document(let document): [document.title, document.documentType.title, document.holderName]
         }
     }

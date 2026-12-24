@@ -178,7 +178,7 @@ struct ItemDetailView: View {
                 if !document.issuer.isEmpty { plainRow("órgão emissor", document.issuer, message: "Órgão emissor copiado") }
                 if let day = document.issuedOn { plainRow("emissão", day.formatted, message: "Data de emissão copiada") }
                 if let day = document.expiresOn { plainRow("validade", day.formatted, message: "Validade copiada") }
-            case .secureNote, .vaultGroup, .mediaAlbum, .browser:
+            case .secureNote, .vaultGroup, .mediaAlbum, .browser, .menuLock:
                 EmptyView()
             }
         }
@@ -276,7 +276,7 @@ struct ItemDetailView: View {
         case .secureNote(let note): note.text
         case .card(let card): card.notes
         case .document(let document): document.notes
-        case .vaultGroup, .mediaAlbum, .browser: ""
+        case .vaultGroup, .mediaAlbum, .browser, .menuLock: ""
         }
         if !text.isEmpty {
             Section(item.kind == .secureNote ? "Nota" : "Notas") {

@@ -85,7 +85,7 @@ struct MainView: View {
             if !showsBrowser {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        ForEach(ItemKind.itemKinds, id: \.self) { kind in
+                        ForEach(session.listedKinds, id: \.self) { kind in
                             Button {
                                 editor = .new(kind)
                             } label: {
@@ -167,6 +167,9 @@ struct MainView: View {
         // Searching the vault from the browser shows the results.
         .onChange(of: search) { _, text in if showsBrowser && !text.isEmpty { sidebar = .all } }
         .onChange(of: session.allItems) { _, _ in dropHiddenSelection() }
+        .onChange(of: session.isHidden(.media)) { _, hidden in if hidden { leaveAlbums() } }
+        .onChange(of: session.isHidden(.browser)) { _, hidden in if hidden && showsBrowser { sidebar = .all } }
+        .menusVisibleNotice()
         .onChange(of: session.scope) { _, _ in dropHiddenSelection() }
         .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
         .sheet(isPresented: $showGroupManager) { GroupManagerView() }
@@ -315,6 +318,18 @@ struct MainView: View {
         if !selection.isSubset(of: visible) { selection.formIntersection(visible) }
     }
 
+    /// Mídias became a hidden menu: nothing of an album stays on screen.
+    private func leaveAlbums() {
+        if sidebar == .kind(.mediaAlbum) { sidebar = .all }
+        switch editor {
+        case .new(.mediaAlbum): editor = nil
+        case .edit(let item) where item.kind == .mediaAlbum: editor = nil
+        default: break
+        }
+        if pendingDelete?.kind == .mediaAlbum { pendingDelete = nil }
+        dropHiddenSelection()
+    }
+
     private func perform(_ action: () throws -> Void) {
         do {
             try action()
@@ -365,6 +380,7 @@ private struct SearchModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.searchable(text: $text, isPresented: $isFocused, placement: .sidebar, prompt: "Buscar")
+            .opensLockedMenus(from: $text, isPresented: $isFocused)
     }
 }
 

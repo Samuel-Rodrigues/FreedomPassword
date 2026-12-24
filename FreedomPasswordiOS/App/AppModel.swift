@@ -101,6 +101,7 @@ final class AppModel {
             browser.lock()
             browser.flush()
             session.closeMedia()
+            session.hideMenus()
             sendBeforeSuspension()
         case .active:
             if let leftAt, session.isUnlocked {

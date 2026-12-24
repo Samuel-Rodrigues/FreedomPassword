@@ -12,8 +12,10 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable {
     case document
     /// Tabs and favorites of the "Navegador" (0.14): one per vault, never listed. See `BrowserState`.
     case browser
+    /// "Menus trancados" (0.15): one per vault, never listed. See `MenuLock`.
+    case menuLock
 
-    /// The kinds people create and list (everything but `vaultGroup` and `browser`).
+    /// The kinds people create and list (everything but the internal ones, see `VaultItem.isInternal`).
     public static let itemKinds: [ItemKind] = [.login, .secureNote, .card, .document, .mediaAlbum]
 }
 
@@ -194,6 +196,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
     case mediaAlbum(MediaAlbum)
     case document(DocumentItem)
     case browser(BrowserState)
+    case menuLock(MenuLock)
 
     public var kind: ItemKind {
         switch self {
@@ -204,6 +207,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .mediaAlbum: .mediaAlbum
         case .document: .document
         case .browser: .browser
+        case .menuLock: .menuLock
         }
     }
 
@@ -215,7 +219,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .vaultGroup(let group): group.name
         case .mediaAlbum(let album): album.title
         case .document(let document): document.title
-        case .browser: ""
+        case .browser, .menuLock: ""
         }
     }
 
@@ -234,6 +238,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .mediaAlbum: self = .mediaAlbum(try container.decode(MediaAlbum.self, forKey: .data))
         case .document: self = .document(try container.decode(DocumentItem.self, forKey: .data))
         case .browser: self = .browser(try container.decode(BrowserState.self, forKey: .data))
+        case .menuLock: self = .menuLock(try container.decode(MenuLock.self, forKey: .data))
         }
     }
 
@@ -248,6 +253,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .mediaAlbum(let album): try container.encode(album, forKey: .data)
         case .document(let document): try container.encode(document, forKey: .data)
         case .browser(let state): try container.encode(state, forKey: .data)
+        case .menuLock(let lock): try container.encode(lock, forKey: .data)
         }
     }
 }
@@ -287,8 +293,10 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var isInTrash: Bool { deletedAt != nil }
     public var kind: ItemKind { content.kind }
     public var isVaultGroup: Bool { kind == .vaultGroup }
-    /// Not something the user made as an item: a "Cofre" or the browser's tabs and favorites.
-    public var isInternal: Bool { kind == .vaultGroup || kind == .browser }
+    /// Not something the user made as an item: a "Cofre", the browser's tabs and favorites, the menu lock.
+    public var isInternal: Bool { kind == .vaultGroup || isSingleton }
+    /// One per vault, with a fixed ID: never deleted, restored from a backup or shown.
+    public var isSingleton: Bool { kind == .browser || kind == .menuLock }
 
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, groupID, content

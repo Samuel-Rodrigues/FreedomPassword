@@ -69,8 +69,9 @@ struct ItemListView: View {
     @ViewBuilder
     private var emptyState: some View {
         if !search.isEmpty {
+            // Without repeating the text: it may be a password (docs/DESIGN.md §23.1).
             ContentUnavailableView(
-                "Nada encontrado para “\(search)”", systemImage: "magnifyingglass",
+                "Nada encontrado", systemImage: "magnifyingglass",
                 description: Text("A busca olha o título, o usuário e os sites."))
         } else {
             switch sidebar {

@@ -97,6 +97,10 @@ enum DemoVault {
         session.scope = session.groups.first { $0.title == wanted }.map { .group($0.id) } ?? .all
         try await fillAlbums(session, groupID: personal.id)
         if UserDefaults.standard.bool(forKey: "debugOpenMedia") { try await session.openMedia(password: password) }
+        // `-debugLockMenus <password>`: "Menus trancados" on, with both menus.
+        if let menuPassword = UserDefaults.standard.string(forKey: "debugLockMenus") {
+            try await session.lockMenus(Set(MenuLock.Menu.allCases), password: menuPassword, masterPassword: password)
+        }
         // Sample attachments on "Documentos" (screenshots of the attachments section).
         if let documents = session.items.first(where: { $0.title == "Documentos" }) {
             try await session.addAttachment(to: documents.id, fileName: "RG frente e verso.png", contentType: "public.png",

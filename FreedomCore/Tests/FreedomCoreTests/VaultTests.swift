@@ -189,6 +189,7 @@ struct VaultTests {
             case .mediaAlbum(let album): secrets.append(album.notes)
             case .browser(let state): secrets += (state.tabs + state.favorites).flatMap { [$0.url, $0.title] }
             case .document(let document): secrets += [document.number, document.holderName]
+            case .menuLock: break // `MenuLockTests` looks for its password
             }
         }
         for secret in secrets where !secret.isEmpty {

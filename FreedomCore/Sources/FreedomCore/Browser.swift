@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// A tab or a favorite of the "Navegador" (0.14). Closed or removed entries stay for a while as a mark, so a device
@@ -91,10 +90,7 @@ public struct BrowserState: Codable, Sendable, Equatable {
     /// The ID of a vault's browser item. Derived from the vault, so two devices that open the browser for the first
     /// time create the same item instead of two.
     public static func itemID(vaultID: UUID) -> UUID {
-        var bytes = Array(SHA256.hash(data: Data("FreedomPassword/v1/browser/\(vaultID.uuidString)".utf8)).prefix(16))
-        bytes[6] = bytes[6] & 0x0F | 0x80 // UUID version 8 (custom)
-        bytes[8] = bytes[8] & 0x3F | 0x80
-        return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+        VaultItem.derivedID(vaultID: vaultID, label: "browser")
     }
 }
 

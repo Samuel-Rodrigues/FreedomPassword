@@ -23,6 +23,10 @@ final class VaultSession {
         case wrongPassword
         case wrongPasswordOrSecretKey
         case mediaClosed
+        case wrongMenuPassword
+        case menuPasswordTooShort
+        case menuPasswordIsMaster
+        case menusHidden
 
         var errorDescription: String? {
             switch self {
@@ -31,6 +35,10 @@ final class VaultSession {
             case .wrongPassword: "Senha mestra incorreta."
             case .wrongPasswordOrSecretKey: "Senha mestra ou Chave Secreta incorreta."
             case .mediaClosed: "As Mídias estão trancadas. Digite a senha mestra para abrir."
+            case .wrongMenuPassword: "Senha incorreta."
+            case .menuPasswordTooShort: "Use pelo menos \(MenuLock.minimumPasswordLength) caracteres."
+            case .menuPasswordIsMaster: "A senha dos menus não pode ser igual à senha mestra."
+            case .menusHidden: "Os menus foram trancados de novo. Digite a senha para continuar."
             }
         }
     }
@@ -40,18 +48,24 @@ final class VaultSession {
     }
     /// Every decrypted item, trash included; empty unless unlocked.
     private(set) var allItems: [VaultItem] = [] {
-        didSet { watchtower = Watchtower.analyze(items) }
+        didSet {
+            watchtower = Watchtower.analyze(items)
+            let lock = storedMenuLock
+            if lock != menuLock { menuLock = lock }
+        }
     }
     /// Live items of every "Cofre": what Watchtower, AutoFill and the Chrome extension see. Never the groups or the browser.
     var items: [VaultItem] { allItems.filter { !$0.isInTrash && !$0.isInternal } }
     /// Live items of the chosen `scope`: what lists, search and sidebar counts show.
     var scopedItems: [VaultItem] {
         let known = Set(groups.map(\.id))
-        return items.filter { effectiveScope.includes($0, knownGroups: known) }
+        return listedItems.filter { effectiveScope.includes($0, knownGroups: known) }
     }
+    /// `items` without the albums while Mídias are a hidden menu: what any list, count or search may show.
+    var listedItems: [VaultItem] { items.filter { !isHidden($0) } }
     /// "Itens apagados", most recently deleted first (trashed groups are not listed).
     var trashedItems: [VaultItem] {
-        allItems.filter { $0.isInTrash && !$0.isInternal }
+        allItems.filter { $0.isInTrash && !$0.isInternal && !isHidden($0) }
             .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
     /// The live "Cofres", in menu order.
@@ -105,9 +119,17 @@ final class VaultSession {
     /// Mídias ask for the master password on top of the open vault (docs/DESIGN.md §20.3). While false, no album
     /// photo or preview is decrypted, whatever screen asks for it.
     private(set) var mediaIsOpen = false
-    @ObservationIgnored private var mediaLastUsed = Date.distantPast
+    @ObservationIgnored private var mediaLastUsed = Date.distantPast { didSet { menusLastUsed = mediaLastUsed } }
     @ObservationIgnored private var mediaWatch: Task<Void, Never>?
     static let mediaIdleLimit: TimeInterval = 5 * 60
+    /// "Menus trancados" (docs/DESIGN.md §23), as stored in the vault.
+    private(set) var menuLock = MenuLock()
+    /// The locked menus are on screen: their password (or the master password) was typed. Memory only.
+    private(set) var menusAreVisible = false
+    @ObservationIgnored private var menusLastUsed = Date.distantPast
+    @ObservationIgnored private var menusWatch: Task<Void, Never>?
+    /// The browser opens (true) or closes with the locked menus.
+    @ObservationIgnored var onBrowserAccess: ((Bool) -> Void)?
     /// Decoded photo previews (memory only, dropped on lock).
     @ObservationIgnored private let thumbnails = NSCache<NSUUID, CGImage>()
 
@@ -258,6 +280,7 @@ final class VaultSession {
 
     func lock() {
         backupOpener = nil
+        hideMenus()
         closeMedia()
         guard phase == .unlocked else { return }
         onWillLock?()
@@ -352,9 +375,9 @@ final class VaultSession {
         try save(item, now: now)
     }
 
-    /// Deletes every trashed item for good (here and in iCloud).
+    /// Deletes every trashed item for good (here and in iCloud), except hidden albums: the user was not told of them.
     func emptyTrash() throws {
-        for item in allItems where item.isInTrash { try deletePermanently(id: item.id) }
+        for item in allItems where item.isInTrash && !isHidden(item) { try deletePermanently(id: item.id) }
     }
 
     /// Deletes for good the trashed items whose 30 days are over. Run after sync starts, so the deletions go out.
@@ -549,6 +572,10 @@ final class VaultSession {
     func openMedia(password: String) async throws {
         try await verifyMasterPassword(password)
         guard phase == .unlocked else { throw SessionError.notUnlocked } // locked while checking
+        openMediaNow()
+    }
+
+    private func openMediaNow() {
         mediaLastUsed = .now
         mediaIsOpen = true
         mediaWatch?.cancel()
@@ -567,9 +594,11 @@ final class VaultSession {
         mediaWatch = nil
         thumbnails.removeAllObjects()
         if mediaIsOpen { mediaIsOpen = false }
+        menuClosed(.media)
     }
 
     func closeMediaIfIdle(now: Date = .now) {
+        guard !opensWithMenus(.media) else { return } // `hideMenusIfIdle` decides, for all of them
         if now.timeIntervalSince(mediaLastUsed) >= Self.mediaIdleLimit { closeMedia() }
     }
 
@@ -580,6 +609,139 @@ final class VaultSession {
     private func isClosedMedia(_ ref: AttachmentRef) -> Bool {
         if mediaIsOpen { return false }
         return allItems.contains { $0.kind == .mediaAlbum && $0.attachments.contains { $0.id == ref.id } }
+    }
+
+    // MARK: - Menus trancados
+
+    private var storedMenuLock: MenuLock {
+        guard let vaultID, case .menuLock(let lock) = item(id: MenuLock.itemID(vaultID: vaultID))?.content else { return MenuLock() }
+        return lock
+    }
+
+    /// The menu must not be on screen, nor anything that shows it exists.
+    func isHidden(_ menu: MenuLock.Menu) -> Bool { menuLock.menus.contains(menu) && !menusAreVisible }
+
+    private func isHidden(_ item: VaultItem) -> Bool { item.kind == .mediaAlbum && isHidden(.media) }
+
+    /// Kinds to offer in "new item" menus, filters and the sidebar.
+    var listedKinds: [ItemKind] { ItemKind.itemKinds.filter { $0 != .mediaAlbum || !isHidden(.media) } }
+
+    /// Opened by the menus' password, so it closes together with the others.
+    func opensWithMenus(_ menu: MenuLock.Menu) -> Bool { menusAreVisible && menuLock.menus.contains(menu) }
+
+    /// Shows the locked menus, already open, with their password or the master password.
+    func openMenus(password: String) async throws {
+        let lock = menuLock
+        guard phase == .unlocked else { throw SessionError.notUnlocked }
+        guard lock.isOn else { throw SessionError.wrongMenuPassword }
+        if !(await Task.detached(priority: .userInitiated, operation: { lock.matches(password) }).value),
+           !(try await isMasterPassword(password)) {
+            throw SessionError.wrongMenuPassword
+        }
+        guard phase == .unlocked, menuLock == lock else { throw SessionError.notUnlocked } // changed while checking
+        showMenus()
+    }
+
+    /// Turns the lock on and hides the menus. It takes the master password, because the new one will open Mídias and the
+    /// browser, which until now only the master password did.
+    func lockMenus(_ menus: Set<MenuLock.Menu>, password: String, masterPassword: String) async throws {
+        try await verifyMasterPassword(masterPassword)
+        let lock = try await newMenuLock(menus, password: password)
+        try saveMenuLock(lock)
+        closeAll(menus)
+    }
+
+    /// Changes which menus are locked; none turns the lock off. Adding one takes the master password, for the same
+    /// reason as `lockMenus`.
+    func setLockedMenus(_ menus: Set<MenuLock.Menu>, masterPassword: String? = nil) async throws {
+        guard menusAreVisible else { throw SessionError.menusHidden }
+        let before = menuLock.menus
+        if !menus.isSubset(of: before) {
+            guard let masterPassword else { throw SessionError.wrongPassword }
+            try await verifyMasterPassword(masterPassword)
+            guard menusAreVisible, menuLock.menus == before else { throw SessionError.menusHidden }
+        }
+        try saveMenuLock(menuLock.locking(menus))
+        // The ones that left the lock ask for the master password again.
+        let removed = before.subtracting(menus)
+        if removed.contains(.media) { closeMedia() }
+        if removed.contains(.browser) { onBrowserAccess?(false) }
+        if menus.isEmpty { closeAll([]) } else { showMenus() }
+    }
+
+    func changeMenuPassword(to password: String) async throws {
+        guard menusAreVisible else { throw SessionError.menusHidden }
+        let lock = try await newMenuLock(menuLock.menus, password: password)
+        guard menusAreVisible, menuLock.menus == lock.menus else { throw SessionError.menusHidden }
+        try saveMenuLock(lock)
+    }
+
+    private func newMenuLock(_ menus: Set<MenuLock.Menu>, password: String) async throws -> MenuLock {
+        guard MenuLock.isLongEnough(password) else { throw SessionError.menuPasswordTooShort }
+        // It is typed in plain sight, in the search field.
+        if try await isMasterPassword(password) { throw SessionError.menuPasswordIsMaster }
+        let iterations = iterations
+        return try await Task.detached(priority: .userInitiated) {
+            try MenuLock(menus: menus, password: password, iterations: iterations)
+        }.value
+    }
+
+    private func isMasterPassword(_ password: String) async throws -> Bool {
+        do {
+            try await verifyMasterPassword(password)
+            return true
+        } catch SessionError.wrongPassword {
+            return false
+        }
+    }
+
+    private func saveMenuLock(_ lock: MenuLock) throws {
+        guard let vaultID, phase == .unlocked else { throw SessionError.notUnlocked }
+        let id = MenuLock.itemID(vaultID: vaultID)
+        var item = item(id: id) ?? VaultItem(content: .menuLock(lock), id: id)
+        item.content = .menuLock(lock)
+        item.deletedAt = nil
+        try save(item)
+    }
+
+    private func showMenus() {
+        menusLastUsed = .now
+        menusAreVisible = true
+        if menuLock.menus.contains(.media) { openMediaNow() }
+        if menuLock.menus.contains(.browser) { onBrowserAccess?(true) }
+        menusWatch?.cancel()
+        menusWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, self.menusAreVisible else { return }
+                self.hideMenusIfIdle()
+            }
+        }
+    }
+
+    /// On lock, on leaving the app (iPhone), by a button, or after `mediaIdleLimit` without use of any of them.
+    func hideMenus() {
+        if menusAreVisible { closeAll(menuLock.menus) }
+    }
+
+    func hideMenusIfIdle(now: Date = .now) {
+        if now.timeIntervalSince(menusLastUsed) >= Self.mediaIdleLimit { hideMenus() }
+    }
+
+    /// One of the locked menus is in use: none of them closes for lack of use.
+    func noteMenuUse() { menusLastUsed = .now }
+
+    /// Mídias or the browser closed: if the menus' password had opened it, all of them go.
+    func menuClosed(_ menu: MenuLock.Menu) {
+        if opensWithMenus(menu) { hideMenus() }
+    }
+
+    private func closeAll(_ menus: Set<MenuLock.Menu>) {
+        menusWatch?.cancel()
+        menusWatch = nil
+        if menusAreVisible { menusAreVisible = false } // first: closing a menu comes back here
+        if menus.contains(.media) { closeMedia() }
+        if menus.contains(.browser) { onBrowserAccess?(false) }
     }
 
     // MARK: - Attachments
@@ -747,7 +909,8 @@ final class VaultSession {
             case .moveItems(let target):
                 item.groupID = target
             case .trashItems:
-                if item.deletedAt == nil { item.deletedAt = now }
+                // A hidden album was not in the count the user saw: it stays, without a cofre.
+                if isHidden(item) { item.groupID = nil } else if item.deletedAt == nil { item.deletedAt = now }
             }
             changed.append(item)
         }
@@ -888,6 +1051,10 @@ final class VaultSession {
         let header = file.header
         let iterations = iterations
         let secretKeys = secretKeys
+        let menuLock = menuLock
+        if await Task.detached(priority: .userInitiated, operation: { menuLock.matches(new) }).value {
+            throw SessionError.menuPasswordIsMaster
+        }
         guard let secretKey = try await Task.detached(operation: { try secretKeys.load(vaultID: header.vaultID) }).value
         else { throw SessionError.secretKeyMissing }
 
@@ -1014,8 +1181,9 @@ final class VaultSession {
     func applyRemoteDeletion(id: UUID, now: Date = .now) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         guard newFile.items.contains(where: { $0.id == id }) else { return }
-        // Tabs and favorites are closed one by one, never as a whole: put the record back.
-        if item(id: id)?.kind == .browser {
+        // Tabs and favorites are closed one by one, never as a whole, and the menu lock is turned off by an edit: put
+        // the record back.
+        if item(id: id)?.isSingleton == true {
             onLocalChange?(.item(id))
             return
         }
@@ -1061,6 +1229,9 @@ final class VaultSession {
     }
 
     private func replaceDecrypted(_ item: VaultItem) {
+        let lockBefore = menuLock
+        // Changed on another device: the new password or choice counts from now on.
+        defer { if menuLock != lockBefore { closeAll(lockBefore.menus.union(menuLock.menus)) } }
         if let position = allItems.firstIndex(where: { $0.id == item.id }) {
             if case .login(let old) = allItems[position].content, case .login(let new) = item.content,
                old.password != new.password {

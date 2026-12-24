@@ -61,7 +61,7 @@ nonisolated struct ItemDraft: Equatable {
         case .mediaAlbum(let album):
             title = album.title
             notes = album.notes
-        case .browser:
+        case .browser, .menuLock:
             break // never edited as an item
         case .document(let document):
             title = document.title
@@ -118,6 +118,8 @@ nonisolated struct ItemDraft: Equatable {
             return .mediaAlbum(MediaAlbum(title: trimmedTitle, notes: notes))
         case .browser:
             return .browser(BrowserState())
+        case .menuLock:
+            return .menuLock(MenuLock())
         case .document:
             return .document(DocumentItem(
                 title: trimmedTitle, type: documentType, number: documentNumber.trimmingCharacters(in: .whitespacesAndNewlines),

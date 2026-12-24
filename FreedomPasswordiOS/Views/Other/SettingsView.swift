@@ -48,6 +48,10 @@ struct SettingsView: View {
                     Text("Cobre o app em gravações de tela e no AirPlay. O Espelhamento do iPhone no Mac não avisa o app, "
                          + "então o conteúdo aparece lá: use-o só no seu próprio Mac.")
                 }
+                // The same line whether it is on or off: what is behind it takes a password.
+                Section {
+                    NavigationLink("Menus trancados") { MenuLockSettingsView() }
+                }
                 Section {
                     HStack {
                         Text("Situação")

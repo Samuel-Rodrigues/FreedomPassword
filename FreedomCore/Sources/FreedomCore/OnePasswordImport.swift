@@ -103,6 +103,8 @@ public enum OnePasswordImport {
             return "album|\(item.id.uuidString)"
         case .browser:
             return "browser"
+        case .menuLock:
+            return "menuLock"
         case .document(let document):
             return "document|\(document.type)|\(document.number)|\(document.number.isEmpty ? document.title : "")"
         }

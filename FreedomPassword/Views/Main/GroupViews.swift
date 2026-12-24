@@ -53,13 +53,13 @@ struct ScopeSwitcher: View {
 
     private var hasUngrouped: Bool {
         let known = Set(session.groups.map(\.id))
-        return !session.groups.isEmpty && session.items.contains { VaultScope.ungrouped.includes($0, knownGroups: known) }
+        return !session.groups.isEmpty && session.listedItems.contains { VaultScope.ungrouped.includes($0, knownGroups: known) }
     }
 
     private func scopeLabel(_ scope: VaultScope) -> some View {
         let look = ScopePresentation(scope, session: session)
         let known = Set(session.groups.map(\.id))
-        let count = session.items.count { scope.includes($0, knownGroups: known) }
+        let count = session.listedItems.count { scope.includes($0, knownGroups: known) }
         return Label("\(look.title)  \(count)", systemImage: look.systemName)
     }
 }
@@ -305,7 +305,7 @@ struct GroupManagerView: View {
 
     private func row(_ group: VaultItem) -> some View {
         let look = group.vaultGroup.map(ScopePresentation.init)
-        let count = session.items.count { $0.groupID == group.id }
+        let count = session.listedItems.count { $0.groupID == group.id }
         return HStack(spacing: Spacing.md) {
             GroupBadge(systemName: look?.systemName ?? "square.stack", color: look?.color ?? .secondary, size: 28)
             Text(group.title)
@@ -326,7 +326,7 @@ struct GroupManagerView: View {
 
     private var ungroupedCount: Int {
         let known = Set(session.groups.map(\.id))
-        return session.items.count { VaultScope.ungrouped.includes($0, knownGroups: known) }
+        return session.listedItems.count { VaultScope.ungrouped.includes($0, knownGroups: known) }
     }
 
     private func move(from source: IndexSet, to destination: Int) {
@@ -337,7 +337,7 @@ struct GroupManagerView: View {
 
     private func moveUngrouped(to groupID: UUID) {
         let known = Set(session.groups.map(\.id))
-        let ids = session.items.filter { VaultScope.ungrouped.includes($0, knownGroups: known) }.map(\.id)
+        let ids = session.listedItems.filter { VaultScope.ungrouped.includes($0, knownGroups: known) }.map(\.id)
         perform { try session.moveItems(ids, toGroup: groupID) }
     }
 
@@ -357,7 +357,7 @@ struct GroupDeleteView: View {
 
     enum Choice: Hashable { case move, ungroup, trash }
 
-    private var count: Int { session.items.count { $0.groupID == group.id } }
+    private var count: Int { session.listedItems.count { $0.groupID == group.id } }
     private var others: [VaultItem] { session.groups.filter { $0.id != group.id } }
 
     var body: some View {

@@ -14,14 +14,16 @@ struct SidebarView: View {
                 row(.all, title: "Todos", symbol: "square.stack")
                 row(.favorites, title: "Favoritos", symbol: "star")
             }
-            Section("Web") {
-                Label(SidebarSelection.browser.title, systemImage: ItemKind.browser.symbolName)
-                    .badge(browser.openTabs.count)
-                    .tag(SidebarSelection.browser)
-                    .accessibilityValue(browser.openTabs.count == 1 ? "1 aba" : "\(browser.openTabs.count) abas")
+            if !session.isHidden(.browser) {
+                Section("Web") {
+                    Label(SidebarSelection.browser.title, systemImage: ItemKind.browser.symbolName)
+                        .badge(browser.openTabs.count)
+                        .tag(SidebarSelection.browser)
+                        .accessibilityValue(browser.openTabs.count == 1 ? "1 aba" : "\(browser.openTabs.count) abas")
+                }
             }
             Section("Tipos") {
-                ForEach(ItemKind.itemKinds, id: \.self) { kind in
+                ForEach(session.listedKinds, id: \.self) { kind in
                     row(.kind(kind), title: kind.pluralName, symbol: kind.symbolName)
                 }
             }

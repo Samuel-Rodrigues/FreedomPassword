@@ -136,7 +136,7 @@ struct MediaGalleryView: View {
         let entries = months.flatMap(\.entries)
         Group {
             if months.isEmpty {
-                ContentUnavailableView(search.isEmpty ? (filter == .videos ? "Nenhum vídeo para mostrar" : "Nenhuma foto para mostrar") : "Nada encontrado para “\(search)”",
+                ContentUnavailableView(search.isEmpty ? (filter == .videos ? "Nenhum vídeo para mostrar" : "Nenhuma foto para mostrar") : "Nada encontrado",
                                        systemImage: "photo.on.rectangle.angled",
                                        description: Text(search.isEmpty ? "Crie um álbum em “Álbuns” e adicione fotos ou vídeos."
                                                                         : "A busca olha o nome dos álbuns."))

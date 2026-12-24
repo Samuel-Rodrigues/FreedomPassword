@@ -23,6 +23,7 @@ private struct SecuritySettingsView: View {
     @AppStorage(SettingsKey.clipboardClearSeconds) private var clipboardClearSeconds = 60
     @AppStorage(SettingsKey.hideFromScreenCapture) private var hideFromScreenCapture = true
     @State private var touchIDError: String?
+    @State private var showsMenuLock = false
     @State private var autoFillEnabled: Bool?
     @Environment(AppModel.self) private var model
     @AppStorage(SettingsKey.chromeExtensionEnabled) private var chromeExtensionEnabled = false
@@ -37,6 +38,12 @@ private struct SecuritySettingsView: View {
                 }
                 Toggle("Bloquear quando a tela for bloqueada", isOn: $lockOnScreenLock)
                 Toggle("Bloquear quando o Mac dormir", isOn: $lockOnSleep)
+            }
+            // The same line whether it is on or off: what is behind it takes a password.
+            Section {
+                LabeledContent("Menus trancados") {
+                    Button("Configurar…") { showsMenuLock = true }.disabled(!session.isUnlocked)
+                }
             }
             Section {
                 Toggle("Ocultar as janelas em capturas e compartilhamento de tela", isOn: $hideFromScreenCapture)
@@ -116,6 +123,9 @@ private struct SecuritySettingsView: View {
         }
         .formStyle(.grouped)
         .task { autoFillEnabled = await CredentialIdentities.isEnabled }
+        .sheet(isPresented: $showsMenuLock) {
+            NavigationStack { MenuLockSettingsView() }.frame(width: 500)
+        }
         .fixedSize(horizontal: false, vertical: true)
     }
 

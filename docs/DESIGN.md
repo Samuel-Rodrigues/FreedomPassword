@@ -637,3 +637,39 @@ Prévia: quadro "Freedom Password — layouts", linha "Navegador" (5 telas).
   rolar, digitar ou ver um vídeo com som conta como uso; uma página sozinha não mantém o Navegador aberto.
 - As páginas esperam 10 minutos na memória: depois da senha, tudo volta como estava. Passado isso, as abas privadas somem.
 - Trancado, só o número de abas continua na barra lateral do Mac. É uma checagem do app, sem uma segunda chave.
+
+## 23. Menus trancados (aprovado e programado em 24/12/2026)
+
+Prévia: quadro "Freedom Password — layouts", linha "Menus trancados" (7 telas). Skill UI UX Pro Max: erro junto do campo,
+mostrar/ocultar senha, colar permitido, confirmação breve depois de abrir.
+
+### 23.1 Como funciona
+- **Ajustes › Menus trancados:** cria uma senha própria e escolhe o que trancar: **Mídias**, **Navegador** ou os dois.
+  Desligado por padrão. Pelo menos 6 caracteres e diferente da senha mestra, porque ela aparece no campo Buscar.
+- **Trancados, os menus somem** da barra do iPhone e da barra lateral do Mac. Com Mídias trancado, os álbuns também saem das
+  listas, favoritos, filtros, contagens, busca, "Itens apagados" e do menu **+**.
+- **Abrir:** digitar em **Buscar** a senha dos menus ou a senha mestra e confirmar (tecla buscar / Return). A senha só é
+  conferida ao confirmar, nunca a cada letra. Certa: a busca se limpa, os menus aparecem e o aviso "Menus visíveis" some
+  sozinho.
+- **Uma senha só:** quem abriu pela busca entra em Mídias e no Navegador sem digitar de novo. Um menu que não foi trancado
+  continua pedindo a senha mestra (§20.3 e §22.4). Álbum sensível ainda pede Touch ID / Face ID.
+- **Senha errada:** só "Nada encontrado", sem repetir o texto digitado e sem dizer que há menus escondidos. O campo não
+  corrige nem sugere palavras.
+- **Trancar de novo:** ao bloquear o cofre, ao sair do app (iPhone), após 5 minutos sem uso, em "Trancar agora" e nos botões
+  "Trancar Mídias" e "Trancar Navegador".
+- **Ativar, ou incluir mais um menu depois, pede também a senha mestra** (campo a mais que a prévia não tinha). Sem isso, quem
+  achasse o cofre aberto criaria a própria senha dos menus e entraria em Mídias sem a senha mestra.
+- O campo Buscar do Cofre fica sempre visível no iPhone, porque é por ele que os menus voltam.
+- **Mudar ou desligar** pede antes uma das duas senhas. Esqueceu a dos menus: a senha mestra permite criar outra.
+- **iCloud:** a escolha e o verificador da senha (derivado, nunca a senha) ficam cifrados no cofre e valem nos dois aparelhos.
+- **Limites:** a linha "Menus trancados" continua visível em Ajustes, igual com a função ligada ou desligada. É uma checagem
+  do app, sem uma segunda chave, e o backup continua levando os álbuns.
+
+### 23.2 Telas
+1. **iPhone — ativar:** menus, senha e repetição numa tela só.
+2. **iPhone — menus escondidos:** Cofre, Vigilância e Ajustes.
+3. **iPhone — Buscar:** a senha digitada e "Nada encontrado" até tocar em buscar.
+4. **iPhone — menus visíveis:** as cinco abas de volta, com o aviso.
+5. **iPhone — Ajustes › Menus trancados:** ligar e desligar, escolher os menus, trocar a senha, trancar agora.
+6. **Mac — menus escondidos:** barra lateral sem "Web" nem "Mídias", com a senha em Buscar.
+7. **Mac — ativar:** a mesma configuração numa folha aberta em Ajustes › Segurança.

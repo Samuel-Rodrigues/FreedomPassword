@@ -123,9 +123,10 @@ nonisolated struct SyncStateFile: Codable {
     var zoneChangeToken: Data?
     /// Raised when a version starts reading records older versions refused, so the zone is read again from the
     /// start once. 1 = 0.10 ("Cofres": a 0.9 device dropped the group records it could not open);
-    /// 2 = 0.11 ("Mídias": the same for albums); 3 = 0.12 ("Documentos"); 4 = 0.14 ("Navegador").
+    /// 2 = 0.11 ("Mídias": the same for albums); 3 = 0.12 ("Documentos"); 4 = 0.14 ("Navegador");
+    /// 5 = 0.15 ("Menus trancados").
     var fullFetchLevel: Int?
-    static let currentFullFetchLevel = 4
+    static let currentFullFetchLevel = 5
     /// Records still to send when sync stopped (saved right before a lock or quit). The engine reports its state
     /// a moment later, too late for us to write it, so they are kept here and queued again at the next start.
     var unsentSaves: [String]?

@@ -71,6 +71,7 @@ struct PasswordField: View {
             .textInputAutocapitalization(.never)
             #endif
             .labelsHidden()
+            .accessibilityLabel(title)
             .autocorrectionDisabled()
 
             Button {
@@ -214,6 +215,7 @@ struct ItemIcon: View {
         case .mediaAlbum: .pink
         case .document: .teal
         case .browser: .blue
+        case .menuLock: .gray
         }
     }
 }

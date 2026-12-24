@@ -51,11 +51,12 @@ struct MediaLockView: View {
     }
 }
 
-/// Master password screen of a part that stays locked with the vault open (Mídias, Navegador).
+/// Password screen of a part that stays locked with the vault open (Mídias, Navegador, Menus trancados).
 struct AreaLockView: View {
     let title: String
     let message: String
     let action: String
+    var fieldTitle = "Senha mestra"
     /// Throws if the password is wrong.
     let unlock: (String) async throws -> Void
     @State private var password = ""
@@ -72,8 +73,8 @@ struct AreaLockView: View {
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                FieldLabel(text: "Senha mestra")
-                PasswordField(title: "Senha mestra", text: $password, boxed: true)
+                FieldLabel(text: fieldTitle)
+                PasswordField(title: fieldTitle, text: $password, boxed: true)
                     .focused($isFocused)
                     .onSubmit(open)
                 if let error { InlineError(message: error) }

@@ -16,7 +16,7 @@ public struct BackupRestorePlan: Sendable, Equatable {
         var missing: [VaultItem] = []
         var still = 0
         var trash = 0
-        for item in backup where !item.isInTrash && item.kind != .browser {
+        for item in backup where !item.isInTrash && !item.isSingleton {
             if let here = byID[item.id] {
                 if here.isInTrash { trash += 1 } else { still += 1 }
             } else {

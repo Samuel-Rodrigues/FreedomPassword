@@ -229,11 +229,11 @@ struct GroupManagerView: View {
         .frame(minHeight: 44)
     }
 
-    private func count(of group: VaultItem) -> Int { session.items.count { $0.groupID == group.id } }
+    private func count(of group: VaultItem) -> Int { session.listedItems.count { $0.groupID == group.id } }
 
     private var ungroupedIDs: [UUID] {
         let known = Set(session.groups.map(\.id))
-        return session.items.filter { VaultScope.ungrouped.includes($0, knownGroups: known) }.map(\.id)
+        return session.listedItems.filter { VaultScope.ungrouped.includes($0, knownGroups: known) }.map(\.id)
     }
 
     private func move(from source: IndexSet, to destination: Int) {

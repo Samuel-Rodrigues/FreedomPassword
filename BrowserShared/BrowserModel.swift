@@ -73,6 +73,7 @@ final class BrowserModel {
         self.inMemoryOnly = inMemoryOnly
         searchEngine = defaults.string(forKey: Self.searchEngineKey).flatMap(BrowserAddress.SearchEngine.init) ?? .duckDuckGo
         session.onWillLock = { [weak self] in self?.vaultWillLock() }
+        session.onBrowserAccess = { [weak self] open in open ? self?.open() : self?.lock() }
         session.onRemoteBrowserChange = { [weak self] in self?.takeRemoteChanges() }
     }
 
@@ -92,6 +93,10 @@ final class BrowserModel {
     func unlock(password: String) async throws {
         try await session.verifyMasterPassword(password)
         guard session.isUnlocked else { throw VaultSession.SessionError.notUnlocked } // locked while checking
+        open()
+    }
+
+    private func open() {
         discardTask?.cancel()
         lastUsed = .now
         isOpen = true
@@ -127,14 +132,19 @@ final class BrowserModel {
             guard !Task.isCancelled else { return }
             self?.discardPages()
         }
+        session.menuClosed(.browser)
     }
 
     func lockIfIdle(now: Date = .now) {
+        guard !session.opensWithMenus(.browser) else { return } // they close together (`hideMenusIfIdle`)
         if now.timeIntervalSince(lastUsed) >= Self.idleLimit { lock() }
     }
 
     /// The user did something in the browser.
-    func noteUse() { lastUsed = .now }
+    func noteUse() {
+        lastUsed = .now
+        if session.opensWithMenus(.browser) { session.noteMenuUse() }
+    }
 
     // MARK: - Vault
 
