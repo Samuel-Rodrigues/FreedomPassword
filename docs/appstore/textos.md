@@ -9,7 +9,7 @@ Freedom Password
 Senhas no seu próprio iCloud
 
 ## Texto promocional (até 170)
-Novo: Documentos e Mídias. Guarde CNH, passaporte e fotos criptografados, com aviso quando um documento estiver para vencer.
+Novo: Navegador. Abra sites no app, com abas e favoritos criptografados no seu iCloud, e preencha senhas e códigos 2FA só no site certo.
 
 ## Palavras-chave (até 100, separadas por vírgula, sem espaço)
 senha,gerenciador,cofre,2FA,autenticador,passkey,gerador,segurança,documentos,CNH,passaporte,fotos
@@ -22,6 +22,9 @@ O cofre é aberto pela sua senha mestra junto com uma Chave Secreta gerada no se
 
 PREENCHIMENTO AUTOMÁTICO
 Ative o Freedom Password em Ajustes › Geral › Preenchimento Automático e Senhas e preencha logins e códigos 2FA no Safari e em apps com o Face ID. As sugestões acima do teclado mostram só o site e o usuário; a senha só sai do cofre depois da sua confirmação.
+
+NAVEGADOR
+Abra sites dentro do app, com abas, abas privadas e favoritos. Suas abas e favoritos vão criptografados para o seu iCloud e aparecem também no Mac. O app mostra os logins do site aberto e preenche com um toque, só no site daquele login. Rastreadores conhecidos são bloqueados e só abrem conexões seguras (HTTPS).
 
 PASSKEYS
 Crie e use passkeys nos sites que oferecem. Elas ficam dentro do login, criptografadas, e sincronizam com o seu Mac.
@@ -61,20 +64,12 @@ Código aberto: você pode conferir como tudo funciona.
 
 Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
 
-## Novidades da próxima versão (0.14.0, rascunho: ainda não enviada)
+## Novidades desta versão (0.14.0)
 • Navegador: abra sites dentro do app, com abas, abas privadas e favoritos.
-• Suas abas e favoritos vão criptografados para o seu iCloud e aparecem no Mac e no iPhone.
+• Suas abas e favoritos vão criptografados para o seu iCloud e aparecem no iPhone e no Mac.
 • O app mostra os logins do site aberto e preenche senhas e códigos 2FA com um toque, só no site certo.
 • Rastreadores conhecidos são bloqueados e só abrem conexões seguras.
-
-Antes de enviar a 0.14.0: refazer o questionário de classificação etária (o app passa a ter navegador web livre) e
-revisar "Dados não coletados", a descrição e as notas para a revisão. Publicar `docs/privacidade.md` no GitHub.
-
-## Novidades desta versão (0.13.0)
-• Vídeos nas Mídias: guarde vídeos junto das fotos, criptografados, até 50 MB cada, com capa e duração.
-• Reduzir qualidade: um vídeo maior que 50 MB pode ser guardado numa cópia menor; o original não muda.
-• Reprodução protegida: o vídeo toca direto da memória, sem gravar nada decifrado no aparelho.
-• A câmera do álbum agora também grava vídeo, direto para o cofre.
+• O gerador de senhas agora fica no botão + do Cofre.
 
 ## URLs
 - Suporte: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
@@ -88,12 +83,14 @@ Principal: Produtividade · Secundária: Utilitários
 © 2026 Samuel Rodrigues
 
 ## Classificação etária
-4+ (nenhum conteúdo das categorias do questionário; sem navegador web livre, sem conteúdo gerado por usuários
-compartilhado, sem compras).
+0.13.0: 4+. Na 0.14.0, "Acesso irrestrito à web" passa a **Sim** (o Navegador abre qualquer site); o resto continua "Não".
+A mudança pode valer na hora para a versão que está na loja: só salvar junto com o envio, com o OK do usuário. Rever também
+"Direitos de conteúdo", que hoje diz que o app não acessa conteúdo de terceiros.
 
 ## Privacidade do app (App Store Connect)
 "Dados não coletados". O app não tem servidor; o cofre vai criptografado para o iCloud privado do próprio usuário. A
 consulta opcional ao Have I Been Pwned envia só um prefixo de hash (k-anonimato), sem identificar a pessoa nem a senha.
+O Navegador não muda a resposta: a Apple dispensa declarar o tráfego de quem navega na web aberta, e o autor não recebe nada.
 
 ## Notas para a revisão da Apple (em inglês)
 Freedom Password is a password manager. No account or sign-in is needed: on first launch tap "Criar o meu cofre",
@@ -105,6 +102,9 @@ Secret Key and offers an Emergency Kit PDF, then opens the empty vault. Add item
   button above the keyboard on any login page in Safari.
 - "Verificar agora" in Vigilância queries api.pwnedpasswords.com with only the first 5 characters of each password's
   SHA-1 hash (k-anonymity).
+- Navegador (browser tab) is a general web browser built on WKWebView. It opens only HTTPS pages. Tabs and favorites are
+  encrypted in the vault and synced through the user's own iCloud; private tabs are never saved. The developer receives no
+  browsing data. Logins are offered only on the site they belong to and are filled only after the user taps "Preencher".
 - Mídias (photo albums) asks for the same master password again, by design, even while the vault is open.
 - Camera: QR codes, document scanning and photos, only when the user taps those options. Everything is stored encrypted.
 - The app uses only Apple's built-in cryptography (CryptoKit, CommonCrypto).
