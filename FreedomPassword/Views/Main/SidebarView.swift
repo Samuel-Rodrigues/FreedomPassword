@@ -33,8 +33,8 @@ struct SidebarView: View {
                 }
             }
             Section {
-                Label("Itens apagados", systemImage: "trash")
-                    .badge(session.trashedItems.count)
+                Label("Lixeira", systemImage: "trash")
+                    .badge(session.vaultTrash.count)
                     .tag(SidebarSelection.trash)
             }
         }

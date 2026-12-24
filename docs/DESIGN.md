@@ -370,11 +370,7 @@ gravado antes da confirmação (guia UI UX Pro Max: confirmação antes de açã
 
 ## 15. Itens apagados e backup do cofre (0.6)
 
-- **Itens apagados:** apagar não pede confirmação (dá para desfazer); o item vai para "Itens apagados" (Mac: última
-  seção da barra lateral, com contagem; iPhone: no menu de filtro). Linhas mostram "Apagado em 14 de dez. · sai em 29
-  dias". No Mac, o detalhe ganha uma faixa no topo com "Restaurar" (principal) e "Apagar de vez…"; no iPhone, uma seção
-  "Restaurar" no topo e deslizar para restaurar (esquerda) ou apagar de vez (direita, vermelho). "Esvaziar…" na barra de
-  ferramentas. Apagar de vez e esvaziar pedem confirmação, porque não têm volta.
+- **Itens apagados:** agora são as lixeiras (§24), com 60 dias no lugar de 30.
 - **Backup do cofre** (Mac, Arquivo › Backup do cofre…): dois cartões, "Exportar backup" (cópia criptografada do cofre)
   e "Restaurar de um backup" (com atalho para os backups automáticos). Backup de outro cofre pede senha mestra e Chave
   Secreta; o resumo lista os itens que voltam e diz quantos ainda estão no cofre ou na lixeira.
@@ -490,7 +486,7 @@ onde aconteceu, miniaturas pequenas, confirmação antes de apagar.
 - **Nada decifrado no disco:** visualizar abre o arquivo só na memória (imagens e PDFs). "Salvar cópia…" (Mac) e
   "Compartilhar" (iPhone) gravam uma cópia **sem criptografia** onde você escolher, com esse aviso na tela.
 - **Itens sensíveis:** abrir, salvar ou compartilhar um anexo pede Touch ID / Face ID antes.
-- **Lixeira e backup:** os anexos acompanham o item na lixeira e saem junto quando ele sai de vez. "Exportar backup"
+- **Lixeira e backup:** o anexo apagado sozinho também vai para a lixeira (§24); os outros acompanham o item. "Exportar backup"
   passa a gerar um `.fpbackup` (o cofre + a pasta de anexos, tudo ainda criptografado); restaurar aceita os dois formatos.
 - **Importar do 1Password:** os documentos e anexos do `.1pux` passam a vir junto (hoje ficam de fora).
 
@@ -529,7 +525,7 @@ iPhone, `List` + `navigationDestination` (stack SwiftUI), rótulos visíveis no 
 - **Importar do 1Password:** "Separar em cofres como no 1Password" cria um cofre por cofre do 1Password e põe cada item
   nele. Reimportar o mesmo `.1pux` separa também os itens que já tinham sido importados sem cofre.
 - **Apagar um cofre** pergunta o que fazer com os itens: mover para outro cofre, deixar sem cofre, ou apagar junto
-  (vão para Itens apagados, 30 dias).
+  (vão para a lixeira, 60 dias).
 - Preenchimento automático, extensão do Chrome e passkeys continuam vendo **todos** os itens.
 - Aparelhos com versão antiga não enxergam os cofres; editar um item numa versão antiga tira o item do cofre. Atualize
   Mac e iPhone juntos.
@@ -584,6 +580,10 @@ alvos de 44 pt, nada só por arrastar, erro junto do arquivo.
   temporária do app e são apagados em seguida (e ao abrir o app). O que sai do cofre nunca vai para o disco.
 - iPhone: "Tirar foto ou gravar vídeo" pede o microfone na primeira gravação.
 
+### 20.5 Continuar de onde parou (aprovado em 24/12/2026)
+- O vídeo reabre parado no ponto em que estava, mesmo com o app fechado, com "Continuar em 0:42" embaixo do botão. Visto até o
+  fim (ou parado nos 3 primeiros segundos), recomeça. Cada aparelho guarda o seu ponto (§22.5).
+
 ### 20.2 Telas
 1. **Mac — álbum:** três colunas; a lista mostra a capa, o detalhe mostra a grade e "Adicionar fotos…".
 2. **Mac — galeria:** a grade ocupa a lista e o detalhe; controle de tamanho das miniaturas.
@@ -629,7 +629,7 @@ Prévia: quadro "Freedom Password — layouts", linha "Navegador" (5 telas).
 2. **Mac — site:** endereço, rastreadores bloqueados, aba privada, downloads, abas, favoritos e "Logins deste site".
 3. **iPhone — nova aba:** favoritos, abas recentes e endereço embaixo, ao alcance do polegar.
 4. **iPhone — site:** cartão "Login deste site" acima do endereço, com "Preencher".
-5. **iPhone — abas:** cartões em duas colunas, Abas | Privadas, "Fechar todas" e "Concluído".
+5. **iPhone — abas:** cartões em duas colunas, Abas | Privadas | Fechadas (§24), "Fechar todas" e "Concluído".
 
 ### 22.4 Trava com a senha mestra (0.14.1)
 - Como nas Mídias (§20.3): mesmo com o cofre aberto, entrar no Navegador pede a **senha mestra** (nunca Touch ID / Face ID).
@@ -637,6 +637,16 @@ Prévia: quadro "Freedom Password — layouts", linha "Navegador" (5 telas).
   rolar, digitar ou ver um vídeo com som conta como uso; uma página sozinha não mantém o Navegador aberto.
 - As páginas esperam 10 minutos na memória: depois da senha, tudo volta como estava. Passado isso, as abas privadas somem.
 - Trancado, só o número de abas continua na barra lateral do Mac. É uma checagem do app, sem uma segunda chave.
+
+### 22.5 Continuar de onde parou (aprovado em 24/12/2026)
+- Fechar o app não perde o lugar: depois da senha, a última aba volta com o Voltar, a rolagem e os vídeos no ponto em que
+  estavam, parados. A página e o vídeo são baixados de novo; só o lugar é guardado.
+- Fica em `continuar.fpestado`, ao lado do cofre e selado com a chave dele. Nunca vai para o iCloud nem para o backup.
+- **Aba privada:** nada é guardado. **Fechar a aba** apaga o lugar na hora; "Limpar dados dos sites" apaga todos.
+- O endereço e o título de uma aba fechada (e de um favorito removido) ficam **60 dias** no cofre, na lista de fechadas (§24).
+- **Aba que enviou um formulário** volta sem o Voltar: o registro do WebKit teria o que foi digitado, senhas inclusive, e
+  enviaria tudo de novo.
+- O vídeo é reconhecido pela duração: o anúncio antes do filme não toma o lugar dele. Transmissão ao vivo não tem ponto.
 
 ## 23. Menus trancados (aprovado e programado em 24/12/2026)
 
@@ -647,7 +657,7 @@ mostrar/ocultar senha, colar permitido, confirmação breve depois de abrir.
 - **Ajustes › Menus trancados:** cria uma senha própria e escolhe o que trancar: **Mídias**, **Navegador** ou os dois.
   Desligado por padrão. Pelo menos 6 caracteres e diferente da senha mestra, porque ela aparece no campo Buscar.
 - **Trancados, os menus somem** da barra do iPhone e da barra lateral do Mac. Com Mídias trancado, os álbuns também saem das
-  listas, favoritos, filtros, contagens, busca, "Itens apagados" e do menu **+**.
+  listas, favoritos, filtros, contagens, busca, lixeira e do menu **+**.
 - **Abrir:** digitar em **Buscar** a senha dos menus ou a senha mestra e confirmar (tecla buscar / Return). A senha só é
   conferida ao confirmar, nunca a cada letra. Certa: a busca se limpa, os menus aparecem e o aviso "Menus visíveis" some
   sozinho.
@@ -673,3 +683,30 @@ mostrar/ocultar senha, colar permitido, confirmação breve depois de abrir.
 5. **iPhone — Ajustes › Menus trancados:** ligar e desligar, escolher os menus, trocar a senha, trancar agora.
 6. **Mac — menus escondidos:** barra lateral sem "Web" nem "Mídias", com a senha em Buscar.
 7. **Mac — ativar:** a mesma configuração numa folha aberta em Ajustes › Segurança.
+
+## 24. Lixeiras (aprovado em 24/12/2026)
+
+Cada lugar tem a sua, e tudo fica **60 dias**: depois disso sai de vez, sozinho, de todos os aparelhos.
+
+| Lixeira | O que vai para ela |
+|---|---|
+| **Cofre** | logins, cartões, notas, documentos, anexos, passkeys e cofres apagados |
+| **Mídias** | álbuns, e cada foto ou vídeo apagado de um álbum |
+| **Navegador** ("Fechadas") | abas fechadas, como histórico, e favoritos removidos |
+
+### 24.1 Como funciona
+- **Apagar não pergunta:** vai para a lixeira e aparece "“Banco” foi para a lixeira · **Desfazer**" por alguns segundos.
+  Só "Apagar de vez", "Esvaziar" e "Limpar tudo" pedem confirmação, porque não têm volta.
+- **Restaurar põe de volta no lugar:** a foto no álbum, o anexo e a passkey no item, o cofre com os itens que foram apagados
+  junto com ele. A aba reabre a página, sem o ponto do vídeo nem a rolagem.
+- **Travas:** as lixeiras de Mídias e do Navegador ficam atrás da trava de cada um. A do Cofre não cita álbuns nem fotos.
+- **Aba privada** nunca deixa rastro. Limpar as fechadas tira o endereço e o título de todos os aparelhos.
+- **Espaço:** fotos e vídeos na lixeira continuam ocupando o aparelho e o iCloud; a tela de Mídias diz quanto.
+- **Limite das abas fechadas:** com muitas em 60 dias, as mais antigas somem antes (o registro do iCloud tem 1 MB).
+- **Versões antigas** apagam em 30 dias e não conhecem a lixeira de fotos e anexos: atualize Mac e iPhone juntos.
+
+### 24.2 Telas
+1. **iPhone — Cofre:** ícone de lixeira no topo; filtro por tipo, busca, "Login · faltam 57 dias" e "Restaurar" em cada linha.
+2. **iPhone — Mídias:** ícone de lixeira no topo; Fotos e vídeos | Álbuns, em grade, com os dias que faltam sobre a miniatura.
+3. **iPhone — Navegador:** Abas | Privadas | **Fechadas**, com busca e agrupadas por dia; "Abrir" em cada uma.
+4. **Mac:** "Lixeira" na barra lateral (Cofre), botão de lixeira em Mídias e "Abas fechadas…" na barra de abas.

@@ -255,14 +255,24 @@ private struct BrowserTabsView: View {
     @Environment(BrowserModel.self) private var browser
     @Environment(CloudSync.self) private var cloudSync
     @State private var confirmCloseAll = false
+    @State private var confirmForget = false
+    @State private var showsClosed = false
     let done: () -> Void
 
+    private enum Side { case tabs, isPrivate, closed }
+    private var side: Binding<Side> {
+        Binding(get: { showsClosed ? .closed : browser.isPrivate ? .isPrivate : .tabs }, set: { side in
+            showsClosed = side == .closed
+            browser.isPrivate = side == .isPrivate
+        })
+    }
+
     var body: some View {
-        @Bindable var browser = browser
         let tabs = browser.visibleTabs
+        let nothingClosed = browser.closedTabs.isEmpty && browser.removedFavorites.isEmpty
         VStack(spacing: 0) {
             HStack {
-                Text(tabs.count == 1 ? "1 aba" : "\(tabs.count) abas").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Text(showsClosed ? "Fechadas" : tabs.count == 1 ? "1 aba" : "\(tabs.count) abas").font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 let isShared = !browser.isPrivate && cloudSync.isSharingTabs
                 Label(isShared ? "Sincronizadas" : "Só neste iPhone",
@@ -271,25 +281,34 @@ private struct BrowserTabsView: View {
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.sm)
-            Picker("Tipo de aba", selection: $browser.isPrivate) {
-                Text("Abas").tag(false)
-                Text("Privadas").tag(true)
+            Picker("Tipo de aba", selection: side) {
+                Text("Abas").tag(Side.tabs)
+                Text("Privadas").tag(Side.isPrivate)
+                Text("Fechadas").tag(Side.closed)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, Spacing.lg)
-            ScrollView {
-                if tabs.isEmpty {
-                    ContentUnavailableView(browser.isPrivate ? "Nenhuma aba privada" : "Nenhuma aba aberta", systemImage: "square.on.square")
-                        .padding(.top, 80)
+            if showsClosed {
+                ClosedTabsView(opened: done)
+            } else {
+                ScrollView {
+                    if tabs.isEmpty {
+                        ContentUnavailableView(browser.isPrivate ? "Nenhuma aba privada" : "Nenhuma aba aberta", systemImage: "square.on.square")
+                            .padding(.top, 80)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
+                        ForEach(tabs) { card($0) }
+                    }
+                    .padding(Spacing.lg)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
-                    ForEach(tabs) { card($0) }
-                }
-                .padding(Spacing.lg)
             }
             Divider()
             HStack {
-                Button("Fechar todas", role: .destructive) { confirmCloseAll = true }.disabled(tabs.isEmpty)
+                if showsClosed {
+                    Button("Limpar tudo", role: .destructive) { confirmForget = true }.disabled(nothingClosed)
+                } else {
+                    Button("Fechar todas", role: .destructive) { confirmCloseAll = true }.disabled(tabs.isEmpty)
+                }
                 Spacer()
                 Button {
                     browser.newTab(isPrivate: browser.isPrivate)
@@ -305,10 +324,11 @@ private struct BrowserTabsView: View {
             .background(.bar)
         }
         .background(Color(uiColor: .systemGroupedBackground))
+        .forgetClosedDialog(isPresented: $confirmForget, browser: browser)
         .confirmationDialog("Fechar todas as abas?", isPresented: $confirmCloseAll, titleVisibility: .visible) {
             Button("Fechar \(tabs.count) \(tabs.count == 1 ? "aba" : "abas")", role: .destructive) { browser.closeAll() }
         } message: {
-            Text(browser.isPrivate ? "Os dados dos sites dessas abas também somem." : cloudSync.isSharingTabs ? "Elas fecham em todos os seus aparelhos." : "Elas saem do cofre deste iPhone.")
+            Text(browser.isPrivate ? "Os dados dos sites dessas abas também somem." : cloudSync.isSharingTabs ? "Elas fecham em todos os seus aparelhos e ficam em “Fechadas”." : "Elas ficam em “Fechadas” por \(TrashText.days) dias.")
         }
     }
 

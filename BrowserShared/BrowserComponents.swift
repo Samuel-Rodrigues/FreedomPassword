@@ -444,7 +444,7 @@ extension View {
             Button("Limpar dados", role: .destructive) { Task { await browser.clearWebsiteData() } }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text("Apaga cookies e cache só deste aparelho: você sai da sua conta em todos os sites. Abas, favoritos e senhas ficam.")
+            Text("Apaga cookies, cache e o ponto em que você parou nas páginas, só deste aparelho: você sai da sua conta em todos os sites. Abas, favoritos, a lista de fechadas e senhas ficam.")
         }
     }
 }

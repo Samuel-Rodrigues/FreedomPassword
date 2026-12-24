@@ -42,6 +42,45 @@ struct BrowserTests {
         #expect(state.pruned(now: start.addingTimeInterval(BrowserState.removalRetention)).tabs.count == 1)
     }
 
+    @Test func closedTabsComeBackAndCanBeErased() {
+        func closed(_ name: String, after seconds: Double) -> BrowserEntry {
+            var entry = BrowserEntry(url: "https://\(name).example/", title: name, order: 1, changedAt: start.addingTimeInterval(seconds))
+            entry.removedAt = entry.changedAt
+            return entry
+        }
+        let first = closed("a", after: 1), last = closed("b", after: 2), now = start.addingTimeInterval(60)
+        var state = BrowserState(tabs: [first, last], favorites: [closed("f", after: 1), closed("f", after: 3)])
+        #expect(state.closedTabs(now: now).map(\.id) == [last.id, first.id])
+        #expect(state.removedFavorites(now: now).count == 1) // the same address once
+        #expect(state.closedTabs(now: now.addingTimeInterval(BrowserState.removalRetention)).isEmpty)
+
+        state.bringBack(first.id, in: \.tabs, now: now)
+        #expect(state.openTabs.map(\.id) == [first.id] && state.closedTabs(now: now).map(\.id) == [last.id])
+
+        // Erased: no address left, even after meeting a device that still has it and whose clock runs ahead.
+        let before = state
+        var ahead = state
+        ahead.tabs[1].changedAt = now.addingTimeInterval(500)
+        ahead.erase([last.id, first.id], in: \.tabs, now: now)
+        #expect(ahead.closedTabs(now: now).isEmpty && ahead.openTabs.count == 1)
+        #expect(ahead.tabs[1].url.isEmpty && ahead.tabs[1].title.isEmpty && ahead.tabs[1].removedAt != nil)
+        #expect(before.merged(with: ahead).closedTabs(now: now).isEmpty)
+    }
+
+    @Test func historyIsKeptBelowTheRecordLimit() throws {
+        let tabs = (0..<5_000).map { index -> BrowserEntry in
+            var entry = BrowserEntry(url: "https://example.com/" + String(repeating: "x", count: 200), title: "\(index)",
+                                     device: "iPhone", order: Double(index), changedAt: start.addingTimeInterval(Double(index)))
+            entry.removedAt = entry.changedAt
+            return entry
+        }
+        let now = start.addingTimeInterval(10_000)
+        let pruned = BrowserState(tabs: tabs).pruned(now: now)
+        #expect(try JSONEncoder().encode(pruned).count < 900_000)
+        #expect(pruned.closedTabs(now: now).count > 1_000 && pruned.closedTabs(now: now).first?.title == "4999")
+        #expect(pruned.pruned(now: now) == pruned)
+    }
+
     @Test func itemIDIsStablePerVault() {
         let vault = UUID()
         #expect(BrowserState.itemID(vaultID: vault) == BrowserState.itemID(vaultID: vault))

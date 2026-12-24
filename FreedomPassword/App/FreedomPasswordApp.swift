@@ -107,7 +107,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(actions?.copyOneTimeCode == nil)
             Divider()
-            Button("Mover para Itens apagados") { actions?.delete?() }
+            Button("Mover para a lixeira") { actions?.delete?() }
                 .keyboardShortcut(.delete)
                 .disabled(actions?.delete == nil)
         }
@@ -125,6 +125,7 @@ struct AppCommands: Commands {
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(browser == nil)
                 Button("Reabrir aba fechada") { browser?.reopenTab?() }
                     .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(browser?.reopenTab == nil)
+                Button("Abas fechadas…") { browser?.showClosed() }.disabled(browser == nil)
                 Divider()
                 Button("Ir para o endereço") { browser?.focusAddress() }
                     .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(browser == nil)

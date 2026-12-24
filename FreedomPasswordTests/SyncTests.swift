@@ -149,7 +149,7 @@ struct ApplyRemoteTests {
         // First a live item goes to the trash (it can still be restored)…
         try b.applyRemoteDeletion(id: item.id)
         #expect(b.items.isEmpty)
-        #expect(b.trashedItems.map(\.id) == [item.id])
+        #expect(b.vaultTrash.map(\.item.id) == [item.id])
         // …then the deletion of a trashed item (emptied elsewhere) removes it.
         try b.applyRemoteDeletion(id: item.id)
         #expect(b.encryptedItem(id: item.id) == nil)

@@ -15,6 +15,7 @@ struct MediaView: View {
     @State private var viewer: MediaViewerRequest?
     @State private var showsSensitive = false
     @State private var filter = MediaFilter.all
+    @State private var showTrash = false
 
     private var albums: [VaultItem] {
         ItemQuery.results(session.scopedItems, selection: .kind(.mediaAlbum), search: search, order: .modified)
@@ -35,11 +36,16 @@ struct MediaView: View {
                         Button { session.closeMedia() } label: { Label("Trancar Mídias", systemImage: "lock") }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
+                        Button { showTrash = true } label: { Label("Lixeira de Mídias", systemImage: "trash") }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button { editor = .new(.mediaAlbum) } label: { Label("Novo álbum", systemImage: "plus") }
                     }
                 }
             }
             .navigationDestination(for: UUID.self) { MediaAlbumView(albumID: $0) }
+            .undoToast(inMedia: true)
+            .sheet(isPresented: $showTrash) { MediaTrashSheet() }
             .sheet(item: $editor) { request in
                 ItemEditorView(request: request) { item in
                     try session.save(item)
@@ -191,6 +197,18 @@ struct MediaView: View {
     }
 }
 
+/// The trash of Mídias, with the iPhone's viewer.
+private struct MediaTrashSheet: View {
+    @State private var viewer: MediaViewerRequest?
+
+    var body: some View {
+        NavigationStack {
+            MediaTrashView { viewer = $0 }.navigationBarTitleDisplayMode(.inline)
+        }
+        .fullScreenCover(item: $viewer) { MediaViewer(request: $0) }
+    }
+}
+
 /// One album: photos in three columns, notes, and adding from Photos, the camera, a scan or Files.
 struct MediaAlbumView: View {
     static let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
@@ -248,6 +266,7 @@ struct MediaAlbumView: View {
             .navigationTitle(album.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if session.mediaIsOpen { toolbar(album) } }
+            .undoToast(inMedia: true)
             .onChange(of: session.mediaIsOpen) { _, _ in
                 isRevealed = false
                 discardOversized()
@@ -408,7 +427,7 @@ struct MediaAlbumView: View {
                     Button(role: .destructive) {
                         attempt { try session.moveToTrash(id: album.id) }
                         dismiss()
-                    } label: { Label("Mover para Itens apagados", systemImage: "trash") }
+                    } label: { Label("Apagar álbum", systemImage: "trash") }
                 } label: { Label("Mais opções", systemImage: "ellipsis.circle") }
             }
         }
@@ -562,7 +581,7 @@ struct MediaViewer: View {
     @State private var entries: [MediaEntry]
     @State private var current: UUID
     @State private var sharing: SharedPhoto?
-    @State private var confirmDelete = false
+    @State private var lastDeleted: (entry: MediaEntry, position: Int)?
     @State private var error: String?
 
     private struct SharedPhoto {
@@ -577,7 +596,11 @@ struct MediaViewer: View {
 
     private var index: Int { entries.firstIndex { $0.id == current } ?? 0 }
     private var entry: MediaEntry? { entries.indices.contains(index) ? entries[index] : nil }
-    private var canDelete: Bool { session.item(id: entry?.albumID)?.isInTrash == false }
+    private var canDelete: Bool {
+        // Not a photo opened from the trash.
+        guard let entry, let album = session.item(id: entry.albumID), !album.isInTrash else { return false }
+        return album.attachments.contains { $0.id == entry.id }
+    }
 
     var body: some View {
         NavigationStack {
@@ -597,6 +620,7 @@ struct MediaViewer: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .undoToast(inMedia: true, undone: putBack)
                 if let error { InlineError(message: error).padding(Spacing.sm) }
                 if entries.count > 1 { MediaStrip(entries: entries, current: $current) }
                 controls
@@ -621,11 +645,6 @@ struct MediaViewer: View {
         .tint(Color.fpAccentText)
         .task(id: current) { await prepareSharing() }
         .onChange(of: session.mediaIsOpen) { _, open in if !open { dismiss() } }
-        .confirmationDialog("Apagar “\(entry?.ref.fileName ?? "")”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(entry?.ref.isVideo == true ? "Apagar vídeo" : "Apagar foto", role: .destructive, action: delete)
-        } message: {
-            Text("O arquivo sai do cofre em todos os aparelhos e não passa por Itens apagados.")
-        }
     }
 
     private var controls: some View {
@@ -642,7 +661,7 @@ struct MediaViewer: View {
             step("chevron.left", "Anterior", -1)
             step("chevron.right", "Próxima", 1)
             Spacer()
-            Button(role: .destructive) { confirmDelete = true } label: { icon("trash") }
+            Button(role: .destructive, action: delete) { icon("trash") }
                 .accessibilityLabel(entry?.ref.isVideo == true ? "Apagar vídeo" : "Apagar foto")
                 .disabled(!canDelete)
         }
@@ -671,11 +690,20 @@ struct MediaViewer: View {
             data: data, fileName: entry.ref.fileName, contentType: entry.ref.contentType))
     }
 
+    /// "Desfazer": the photo takes its place again.
+    private func putBack(_ undone: TrashEntry) {
+        guard let (entry, position) = lastDeleted, undone.id == .attachment(entry.id, of: entry.albumID) else { return }
+        entries.insert(entry, at: min(position, entries.count))
+        current = entry.id
+        lastDeleted = nil
+    }
+
     private func delete() {
         guard let entry else { return }
         let position = index
         do {
-            try session.deleteAttachment(entry.id, from: entry.albumID)
+            try session.trashAttachment(entry.id, from: entry.albumID)
+            lastDeleted = (entry, position)
             let next = entries.indices.contains(position + 1) ? position + 1 : position - 1
             if entries.indices.contains(next) { current = entries[next].id }
             entries.remove(at: position)

@@ -181,9 +181,7 @@ scripts/instalar.sh --abrir
 
 ## Itens apagados e backup (0.6)
 - `VaultItem.deletedAt` (decodeIfPresent). `VaultSession.allItems` tem tudo; `items` só os vivos (listas, busca,
-  Vigilância, AutoFill); `trashedItems` a lixeira. `moveToTrash`/`restore` salvam o item (sincroniza como edição);
-  `deletePermanently`/`emptyTrash` apagam o registro; `purgeExpiredTrash` (30 dias, `Trash.retention`) roda no
-  desbloqueio, depois de a sincronização começar.
+  Vigilância, AutoFill). As lixeiras (60 dias, `Trash.retention`) estão na seção "Lixeiras".
 - Exclusão vinda do iCloud: item vivo vai para a lixeira e volta ao iCloud como item apagado; item já na lixeira é
   apagado de vez (sem laço). Protege contra quem apague registros pela conta do iCloud.
 - Versões antigas (≤ 0.5) ignoram `deletedAt` e mostram itens apagados como vivos: atualize todos os aparelhos juntos.
@@ -253,7 +251,7 @@ scripts/instalar.sh --abrir
   só gravado se houver); `UnlockedVault.sealAttachment/openAttachment` (AES-GCM, AAD = "FreedomPassword/v1/attachment"
   + ID do cofre + ID do anexo); limite 50 MB (`attachmentTooLarge`).
 - Arquivo cifrado em `Anexos/<id>.fpanexo` ao lado do cofre (0600; iOS com file protection). `VaultSession`:
-  `addAttachment`, `attachmentData` (lê daqui ou baixa pelo `attachmentFetcher`), `deleteAttachment`,
+  `addAttachment`, `attachmentData` (lê daqui ou baixa pelo `attachmentFetcher`), `trashAttachment`,
   `removeOrphanAttachments`; exclusão definitiva apaga os arquivos, exclusão vinda do iCloud os põe em
   `Anexos/Apagados` por 60 dias. `addRestored` restaura itens de backup com os arquivos (re-cifra se for outro cofre).
 - iCloud: zona própria `Anexos-<ID do cofre>` (fora do `CKSyncEngine`; `nextFetchChangesOptions` limita o motor à zona
@@ -284,8 +282,7 @@ scripts/instalar.sh --abrir
   `ItemKind.itemKinds` são os tipos de verdade: use-o em menus, nunca `ItemKind.allCases`.
 - `VaultSession`: `items` (todos os cofres, sem grupos: Vigilância, AutoFill, Chrome), `scopedItems` (o escopo escolhido:
   listas, contagens, busca), `groups`, `scope`/`effectiveScope` (`VaultScope`, guardado em `SettingsKey.vaultScope`),
-  `createGroup`/`updateGroup`/`reorderGroups`/`moveItems`/`deleteGroup` (o grupo vai para a lixeira, oculto em
-  `trashedItems`; `emptyTrash` leva junto) e `organize(byGroupName:)` (importação do 1Password). `saveAll` grava muitos
+  `createGroup`/`updateGroup`/`reorderGroups`/`moveItems`/`deleteGroup` (o grupo vai para a lixeira) e `organize(byGroupName:)` (importação do 1Password). `saveAll` grava muitos
   itens com uma escrita só (atribui `allItems` uma vez: cada mudança refaz a Vigilância).
 - Paleta e ícones dos cofres: `Shared/Models/VaultGroups.swift` (`GroupColor`, `GroupSymbol`, `ScopePresentation`,
   `GroupBadge`, `GroupPicker`). Mac: `FreedomPassword/Views/Main/GroupViews.swift` (seletor no topo da sidebar, editor,
@@ -332,7 +329,7 @@ scripts/instalar.sh --abrir
 ## Navegador (0.14)
 - Etapas em `docs/PLANO.md`, telas em DESIGN §22. Código em **`BrowserShared/`** (pasta só dos dois apps, fora das extensões).
 - **Modelo:** `FreedomCore/Browser.swift`. Abas e favoritos são **um item só** do cofre (`ItemKind.browser`), com ID derivado
-  do cofre; `BrowserState.merged` junta entrada por entrada e as removidas viram marcas por 30 dias. O item é interno
+  do cofre; `BrowserState.merged` junta entrada por entrada e as removidas viram marcas por 60 dias. O item é interno
   (`isInternal`): fora de listas, busca, lixeira, AutoFill e restauração. Gravar abas **não cria backup** (empurraria os úteis).
 - `BrowserModel` (abas, gravação agrupada, `flush` ao bloquear ou sair da tela) e `BrowserPage` (uma `WKWebView` por aba; o nome
   `WebPage` é do WebKit). Trancado: nada na tela; as páginas esperam 10 min na memória. Aba de outro aparelho só carrega ao
@@ -354,6 +351,16 @@ scripts/instalar.sh --abrir
 - Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
   para a frente antes da captura.
 
+## Continuar de onde parou (0.16, DESIGN §20.5 e §22.5)
+- `FreedomCore/ResumeState` selado em `continuar.fpestado` ao lado do cofre (só neste aparelho, fora do iCloud e dos backups). Escrita:
+  `VaultSession.updateResume` (no máximo uma a cada 10 s) e `flushResume` (ao bloquear, sair da tela ou encerrar).
+- `BrowserShared/PagePlace`: script em todos os quadros, no `WKContentWorld` isolado; aba privada não o recebe.
+- **Lições (24/12/2026):** (1) `WKWebView.interactionState` guarda o corpo dos formulários enviados (senha em claro) e **reenvia o POST**
+  ao restaurar: aba com `sentForm` não guarda histórico. (2) O YouTube carrega o vídeo, descarta e carrega de novo no play, e põe
+  `&ra=m` no endereço: o ponto é devolvido até o vídeo andar, e a comparação de endereços é `ResumeState.isSamePage`. (3) Nos testes, o
+  WebKit só carrega vídeo com a `WKWebView` numa janela.
+- Teste com site real: `TEST_RUNNER_FP_WEB_TESTS=1`.
+
 ## Menus trancados (0.15)
 - DESIGN §23. `FreedomCore/MenuLock` (menus escolhidos + verificador PBKDF2 com sal próprio; nunca a senha) é **um item só** do cofre
   (`ItemKind.menuLock`, ID derivado, `VaultItem.isSingleton` como o `.browser`): fora de listas e restauração; exclusão vinda do
@@ -361,7 +368,7 @@ scripts/instalar.sh --abrir
 - `VaultSession`: `isHidden(_:)`, `openMenus(password:)` (senha dos menus ou mestra), `hideMenus`, `lockMenus`, `setLockedMenus`. **Ligar
   ou incluir um menu pede a senha mestra**: sem isso, quem achasse o cofre aberto criaria a própria senha e abriria Mídias. Abertos pela
   busca, os menus fecham juntos (5 min sem uso de nenhum, `opensWithMenus`).
-- Álbuns escondidos: telas usam `listedItems`/`scopedItems`/`listedKinds`, nunca `items`. `emptyTrash` e `deleteGroup` não apagam o que
+- Álbuns escondidos: telas usam `listedItems`/`scopedItems`/`listedKinds`, nunca `items`. `vaultTrash` e `deleteGroup` não tocam no que
   está escondido. A busca não repete o texto digitado na tela (pode ser a senha).
 - **Lições (24/12/2026):** (1) no iOS 17 o `TabView` reaproveita as telas pela posição: aba que entra ou sai deixa outra em branco. A
   barra é um `UITabBarController` (`MainTabView`), uma tela fixa por aba. (2) Passe os objetos do app um a um às telas dele:
@@ -369,6 +376,18 @@ scripts/instalar.sh --abrir
   Return do campo vem de um monitor de teclado (`SearchReturnKey`).
 - Demo: `-debugLockMenus <senha>` (com `-debugDemoVault YES`; `-debugDemoPassword <senha>` define a mestra). Para testar no Mac sem
   confundir com o app instalado: copie o `.app`, troque o `CFBundleIdentifier`, tire `PlugIns` e assine com `codesign -s -`.
+
+## Lixeiras (0.16, DESIGN §24)
+- Três: `VaultSession.vaultTrash`, `mediaTrash` (vazia com Mídias fechadas) e `BrowserModel.closedTabs`/`removedFavorites`. Uma linha é
+  um `TrashEntry` (item, anexo ou passkey). `restore(_:)`, `deleteForGood(_:)`, `purgeExpiredTrash` (no desbloqueio, 60 dias).
+- Anexo e passkey apagados ficam **dentro do item**: `VaultItem.trashedAttachments`, `LoginItem.trashedPasskeys` (só gravados se
+  houver). Para apagar, enviar, copiar ou procurar órfãos use **`storedAttachments`** (vivos + lixeira), nunca `attachments`.
+- A limpeza por prazo **mantém o `modifiedAt`**: não pode vencer uma edição feita em outro aparelho. No conflito, vale o lugar
+  (vivo ou lixeira) do lado vencedor; o que só o perdedor tem na lixeira é mantido.
+- Fechadas = as marcas de `BrowserState` com endereço; `erase` apaga endereço e título e mantém a marca. Tetos em `pruned`
+  (300 KB, 2.000 marcas), porque tudo é um registro só do CloudKit.
+- `undoOffer` + `.undoToast()`: só para o que o usuário apagou aqui, nunca para exclusão vinda do iCloud.
+- Demo: `-debugFillTrash YES` (com `-debugDemoVault YES`) enche as três.
 
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).

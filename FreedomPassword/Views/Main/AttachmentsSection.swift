@@ -18,7 +18,6 @@ struct AttachmentsSection: View {
     @State private var dropTargeted = false
     @State private var preview: Preview?
     @State private var exporting: ExportDocument?
-    @State private var pendingDelete: AttachmentRef?
 
     struct Preview: Identifiable {
         let ref: AttachmentRef
@@ -66,16 +65,6 @@ struct AttachmentsSection: View {
         .sheet(item: $preview) { preview in
             AttachmentPreviewWindow(ref: preview.ref, data: preview.data) { saveCopy(preview.ref, preview.data) }
         }
-        .confirmationDialog("Apagar “\(pendingDelete?.fileName ?? "")”?",
-                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible, presenting: pendingDelete) { ref in
-            Button("Apagar anexo", role: .destructive) {
-                do { try session.deleteAttachment(ref.id, from: item.id) } catch { self.error = error.localizedDescription }
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: { _ in
-            Text("O arquivo sai do cofre em todos os aparelhos.")
-        }
     }
 
     // MARK: - Pieces
@@ -93,7 +82,7 @@ struct AttachmentsSection: View {
                 Button("Visualizar") { open(ref) }
                 Button("Salvar cópia…") { load(ref) { saveCopy(ref, $0) } }
                 if !item.isInTrash {
-                    Button("Apagar…", role: .destructive) { pendingDelete = ref }
+                    Button("Apagar", role: .destructive) { trash(ref) }
                 }
             }
         }
@@ -161,6 +150,10 @@ struct AttachmentsSection: View {
     }
 
     // MARK: - Actions
+
+    private func trash(_ ref: AttachmentRef) {
+        do { try session.trashAttachment(ref.id, from: item.id) } catch { self.error = error.localizedDescription }
+    }
 
     private func add(_ urls: [URL]) {
         guard !urls.isEmpty else { return }

@@ -1,6 +1,6 @@
 # Política de privacidade do Freedom Password
 
-*Última atualização: 23 de dezembro de 2026*
+*Última atualização: 24 de dezembro de 2026*
 
 O Freedom Password é um gerenciador de senhas para Mac e iPhone. O resumo desta política é simples: **o autor do app
 não coleta, não recebe e não consegue ler nenhum dado seu.**
@@ -32,10 +32,19 @@ O app só se conecta a:
 
 - **Abas e favoritos** ficam no cofre, criptografados, e sincronizam pelo seu iCloud junto com ele. Abas privadas não são
   guardadas nem sincronizadas.
+- **Abas fechadas e favoritos removidos:** o endereço e o título ficam mais 60 dias no cofre, criptografados, numa
+  lista que você vê em "Fechadas" e pode limpar quando quiser. Depois são apagados. Abas privadas nunca entram nela.
+- **Onde você parou** (histórico da aba, rolagem e ponto dos vídeos, também os das Mídias) fica só no aparelho,
+  criptografado com a chave do cofre. É apagado ao fechar a aba. Abas privadas não guardam nada disso.
 - **Cookies e dados dos sites** ficam só no aparelho, separados do Safari, e podem ser apagados no menu do Navegador.
 - **Senhas e códigos** só vão para um site depois do seu toque, e só para o site daquele login.
 - Rastreadores conhecidos são bloqueados. O aviso de site fraudulento é o do próprio sistema da Apple.
 - O autor do app não recebe os sites que você visita nem o que você faz neles.
+
+## Lixeiras
+
+O que você apaga (itens, anexos, fotos, vídeos) fica 60 dias na lixeira, ainda criptografado, no aparelho e no seu iCloud
+se a sincronização estiver ligada. Depois sai de vez. Você pode esvaziar antes. (Até a versão 0.15, o prazo é de 30 dias.)
 
 ## Câmera, Face ID e fotos
 
@@ -68,7 +77,7 @@ O código do app é aberto e pode ser conferido em https://github.com/Samuel-Rod
 
 # Privacy policy (English)
 
-*Last updated: December 23, 2026*
+*Last updated: December 24, 2026*
 
 Freedom Password does not collect any data. Your vault is encrypted on your device (AES-256-GCM) with a key derived from
 your master password and Secret Key, which never leave your devices. If you turn on sync, the encrypted vault is stored in
@@ -78,8 +87,10 @@ or tracking.
 The app connects only to iCloud (sync, if enabled), to the sites you open in its browser (and the search engine you chose,
 DuckDuckGo by default) and, when you tap "Verificar agora", to Have I Been Pwned
 (api.pwnedpasswords.com), sending only the first 5 characters of each password's SHA-1 hash (k-anonymity); the match is
-done on your device. Tabs and favorites are kept encrypted in the vault; private tabs are not kept; cookies stay on the
-device; passwords are filled only after your tap and only on that login's site. The developer never receives what you
+done on your device. Tabs and favorites are kept encrypted in the vault; private tabs are not kept; a closed tab's address and title
+stay encrypted in the vault, in a list you can clear, and are removed after 60 days; deleted items, photos and files stay
+encrypted in the trash for 60 days (30 days up to version 0.15); where you stopped (tab history, scroll and video position) is kept encrypted on the device
+only; cookies stay on the device; passwords are filled only after your tap and only on that login's site. The developer never receives what you
 browse. The camera is used only when you scan a QR code or a document; Face ID is handled by iOS.
 
 Questions: https://github.com/Samuel-Rodrigues/FreedomPassword/issues

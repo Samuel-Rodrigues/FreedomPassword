@@ -1,14 +1,14 @@
 import Foundation
 
 /// What a backup (a copy of `cofre.fpvault`) would bring back into the current vault. Only items that are no longer
-/// in the vault come back; items still there keep their current version, and items in "Itens apagados" are
+/// in the vault come back; items still there keep their current version, and items in the trash are
 /// restored from the trash instead.
 public struct BackupRestorePlan: Sendable, Equatable {
     /// Live in the backup and missing from the vault: these get restored.
     public var missing: [VaultItem]
     /// Still in the vault (possibly edited since): left as they are.
     public var stillInVault: Int
-    /// In the vault's trash now: restore them from "Itens apagados".
+    /// In the vault's trash now: restore them from there.
     public var inTrash: Int
 
     public init(backup: [VaultItem], current: [VaultItem]) {

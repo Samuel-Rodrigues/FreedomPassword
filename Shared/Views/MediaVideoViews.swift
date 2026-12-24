@@ -4,7 +4,7 @@ import FreedomCore
 import SwiftUI
 
 /// Opens one video of an album and plays it from memory with the system controls. While `isActive` is false (another
-/// page of the iPhone viewer) nothing is decrypted or kept.
+/// page of the iPhone viewer) nothing is decrypted or kept. It goes on from where it stopped, even in another launch.
 struct MediaVideoPlayer: View {
     let ref: AttachmentRef
     var isActive = true
@@ -13,6 +13,8 @@ struct MediaVideoPlayer: View {
     @State private var player: AVPlayer?
     @State private var error: String?
     @State private var started = false
+    /// Where it had stopped, in seconds.
+    @State private var resumedAt: Double?
 
     var body: some View {
         ZStack {
@@ -25,15 +27,23 @@ struct MediaVideoPlayer: View {
                 if !started {
                     // The system controls stay hidden until a tap: without this the video looks like a photo.
                     Button { player.play() } label: {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 26))
-                            .foregroundStyle(.white)
-                            .frame(width: 68, height: 68)
-                            .background(.black.opacity(0.65), in: Circle())
-                            .contentShape(Circle())
+                        VStack(spacing: Spacing.sm) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 26))
+                                .frame(width: 68, height: 68)
+                                .background(.black.opacity(0.65), in: Circle())
+                            if let resumedAt {
+                                Text("Continuar em \(AttachmentRef.timeText(resumedAt))")
+                                    .font(.callout.weight(.medium)).monospacedDigit()
+                                    .padding(.horizontal, Spacing.md).padding(.vertical, Spacing.xs)
+                                    .background(.black.opacity(0.65), in: Capsule())
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Reproduzir vídeo")
+                    .accessibilityLabel(resumedAt.map { "Continuar o vídeo em \(AttachmentRef.timeText($0))" } ?? "Reproduzir vídeo")
                 }
             } else if let error {
                 ContentUnavailableView {
@@ -52,10 +62,12 @@ struct MediaVideoPlayer: View {
             close()
             guard isActive else { return }
             await load()
-            // Watching counts as using Mídias: they do not close in the middle of a long video.
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(20))
-                if let player, player.rate > 0 { session.keepMediaOpen() }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let player, let duration = player.currentItem?.duration.seconds else { continue }
+                // Watching counts as using Mídias: they do not close in the middle of a long video.
+                if player.rate > 0 { session.keepMediaOpen() }
+                session.noteMediaPosition(ref.id, seconds: player.currentTime().seconds, duration: duration)
             }
         }
         .onDisappear { close() }
@@ -74,6 +86,10 @@ struct MediaVideoPlayer: View {
             guard !Task.isCancelled else { return }
             let player = AVPlayer(playerItem: AVPlayerItem(asset: video.asset))
             player.allowsExternalPlayback = false // stays on this device
+            if let position = session.resume.media[ref.id], await MediaVideo.move(player, to: position.seconds) {
+                resumedAt = position.seconds
+            }
+            guard !Task.isCancelled else { return }
             self.video = video
             self.player = player
         } catch is CancellationError {
@@ -88,6 +104,7 @@ struct MediaVideoPlayer: View {
         player = nil
         video = nil
         started = false
+        resumedAt = nil
     }
 }
 

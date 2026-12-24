@@ -34,7 +34,7 @@ Requires **macOS 14 (Sonoma) or later**. Sync uses the iCloud account signed in 
 - iCloud changes are checked: a vault header not signed with your vault key, an item that does not open with it, or an older version of an item sent again are all refused.
 - Auto-lock after inactivity, when the screen locks and when the Mac sleeps. Rotating local backups.
 - **AutoFill** in Safari and apps: pick the site's login and fill it with Touch ID; also fills 2FA codes (macOS 15+). Turn it on in System Settings › General › AutoFill & Passwords.
-- **Trash** ("Itens apagados"): deleted items stay 30 days and can be restored; deletions coming from iCloud go there too.
+- **Trash**: deleted items, attachments, passkeys, photos and videos stay 60 days and can be restored to where they were; closed browser tabs are listed for 60 days too. Deletions coming from iCloud also go to the trash.
 - **Vault backup** (File › Backup do cofre…): export an encrypted copy to keep outside iCloud and restore missing items from it.
 - **Attachments**: photos, PDFs and files up to 50 MB in any item, encrypted and synced through iCloud (each device downloads only what it opens); scan documents on iPhone.
 - **Documents** (Documentos): driver's license, ID, passport and more, with expiry warnings and attached photos or PDFs.

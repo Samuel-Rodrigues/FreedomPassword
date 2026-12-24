@@ -229,7 +229,7 @@ struct MediaViewer: View {
     @State private var current: UUID
     @State private var zoom: CGFloat = 1
     @State private var exporting: ExportDocument?
-    @State private var confirmDelete = false
+    @State private var lastDeleted: (entry: MediaEntry, position: Int)?
     @State private var error: String?
 
     init(request: MediaViewerRequest) {
@@ -239,7 +239,11 @@ struct MediaViewer: View {
 
     private var index: Int { entries.firstIndex { $0.id == current } ?? 0 }
     private var entry: MediaEntry? { entries.indices.contains(index) ? entries[index] : nil }
-    private var canDelete: Bool { session.item(id: entry?.albumID)?.isInTrash == false }
+    private var canDelete: Bool {
+        // Not a photo opened from the trash.
+        guard let entry, let album = session.item(id: entry.albumID), !album.isInTrash else { return false }
+        return album.attachments.contains { $0.id == entry.id }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -265,6 +269,7 @@ struct MediaViewer: View {
                     arrow("chevron.right", "Próxima", .rightArrow, step: 1)
                 }
                 .padding(Spacing.md)
+                .undoToast(inMedia: true, undone: putBack)
             }
             if let error { InlineError(message: error).padding(.bottom, Spacing.sm) }
             MediaStrip(entries: entries, current: $current)
@@ -296,12 +301,6 @@ struct MediaViewer: View {
         }
         .fileExporter(isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
                       document: exporting, contentType: .data, defaultFilename: exporting?.name) { _ in exporting = nil }
-        .confirmationDialog("Apagar “\(entry?.ref.fileName ?? "")”?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(entry?.ref.isVideo == true ? "Apagar vídeo" : "Apagar foto", role: .destructive, action: delete)
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("O arquivo sai do cofre em todos os aparelhos e não passa por Itens apagados.")
-        }
     }
 
     private var header: some View {
@@ -315,7 +314,7 @@ struct MediaViewer: View {
             }
             Spacer()
             Button("Salvar cópia…", action: saveCopy)
-            if canDelete { Button("Apagar…", role: .destructive) { confirmDelete = true } }
+            if canDelete { Button("Apagar", role: .destructive, action: delete) }
         }
         .padding(Spacing.md)
     }
@@ -343,16 +342,36 @@ struct MediaViewer: View {
         }
     }
 
+    /// "Desfazer": the photo takes its place again.
+    private func putBack(_ undone: TrashEntry) {
+        guard let (entry, position) = lastDeleted, undone.id == .attachment(entry.id, of: entry.albumID) else { return }
+        entries.insert(entry, at: min(position, entries.count))
+        current = entry.id
+        lastDeleted = nil
+    }
+
     private func delete() {
         guard let entry else { return }
         let position = index
         do {
-            try session.deleteAttachment(entry.id, from: entry.albumID)
+            try session.trashAttachment(entry.id, from: entry.albumID)
+            lastDeleted = (entry, position)
             entries.remove(at: position)
             if entries.isEmpty { dismiss() } else { current = entries[min(position, entries.count - 1)].id }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// The trash of Mídias, with the Mac's viewer.
+struct MediaTrashSheet: View {
+    @State private var viewer: MediaViewerRequest?
+
+    var body: some View {
+        NavigationStack { MediaTrashView { viewer = $0 } }
+            .frame(minWidth: 620, idealWidth: 760, minHeight: 460, idealHeight: 580)
+            .sheet(item: $viewer) { MediaViewer(request: $0) }
     }
 }
 

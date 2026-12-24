@@ -18,7 +18,11 @@ nonisolated extension AttachmentRef {
     /// "0:38", "1:02:05"; nil for photos.
     var durationText: String? {
         guard isVideo, let duration else { return nil }
-        let seconds = max(Int(duration.rounded()), 1)
+        return Self.timeText(max(duration.rounded(), 1))
+    }
+
+    static func timeText(_ time: Double) -> String {
+        let seconds = Int(time)
         let rest = String(format: "%02d", seconds % 60)
         return seconds < 3600 ? "\(seconds / 60):\(rest)" : "\(seconds / 3600):\(String(format: "%02d", seconds / 60 % 60)):\(rest)"
     }

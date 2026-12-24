@@ -69,7 +69,7 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
     case watchtower(WatchtowerIssue)
     /// The "Navegador": tabs and sites, no item list.
     case browser
-    /// "Itens apagados": the list is built from `VaultSession.trashedItems`.
+    /// The vault's trash, a screen of its own: see `VaultSession.vaultTrash`.
     case trash
 
     var title: String {
@@ -78,7 +78,7 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
         case .favorites: "Favoritos"
         case .kind(let kind): kind.pluralName
         case .watchtower(let issue): issue.title
-        case .trash: "Itens apagados"
+        case .trash: "Lixeira"
         case .browser: "Navegador"
         }
     }

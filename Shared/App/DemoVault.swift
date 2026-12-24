@@ -109,7 +109,48 @@ enum DemoVault {
                                             contentType: "public.plain-text",
                                             data: Data("(exemplo) palavra1 palavra2 palavra3 palavra4\n".utf8))
         }
+        if UserDefaults.standard.bool(forKey: "debugFillTrash") { try await fillTrash(session, password: password) }
         return password
+    }
+
+    /// `-debugFillTrash YES`: something in each trash, deleted over the last weeks.
+    private static func fillTrash(_ session: VaultSession, password: String) async throws {
+        func ago(_ days: Double) -> Date { .now.addingTimeInterval(-days * 86_400) }
+        func item(_ title: String) -> VaultItem? { session.items.first { $0.title == title } }
+        let old = try session.createGroup(name: "Viagens", color: "green", symbol: "airplane")
+        try session.deleteGroup(id: old.id, items: .moveItems(to: nil), now: ago(20))
+        for (title, days) in [("Streaming", 2.0), ("Wi-Fi de casa", 12), ("Carteirinha do plano", 33), ("Exames", 41)] {
+            if let id = item(title)?.id { try session.moveToTrash(id: id, now: ago(days)) }
+        }
+        if let documents = item("Documentos"), let file = documents.attachments.first {
+            try session.trashAttachment(file.id, from: documents.id, now: ago(48))
+        }
+        if var login = item("E-mail"), case .login(var content) = login.content {
+            let passkey = try PasskeyAuthenticator.register(relyingPartyID: "mail.example.com", userName: "ana@example.com",
+                                                            userHandle: Data([1]), clientDataHash: Data(count: 32))
+            content.passkeys = [passkey.credential]
+            login.content = .login(content)
+            try session.save(login)
+            try session.trashPasskey(itemID: login.id, credentialID: passkey.credential.credentialID, now: ago(5))
+        }
+        for (index, album) in session.items.filter({ $0.kind == .mediaAlbum }).enumerated() {
+            for (offset, ref) in album.attachments.prefix(2).enumerated() {
+                try session.trashAttachment(ref.id, from: album.id, now: ago(Double(index * 14 + offset * 9)))
+            }
+        }
+        var state = session.browserState
+        for (index, (title, url)) in [("Receita de pão de queijo", "https://receitas.example.com/pao"), ("Previsão do tempo", "https://tempo.example.com/"),
+                                      ("Notícias", "https://www.noticias.example.com/hoje"), ("Mapa do parque", "https://mapas.example.com/parque")].enumerated() {
+            var tab = BrowserEntry(url: url, title: title, device: "iPhone", order: Double(10 + index), changedAt: ago(Double(index) * 1.6))
+            tab.removedAt = tab.changedAt
+            state.tabs.append(tab)
+        }
+        var favorite = BrowserEntry(url: "https://loja.example.com/", title: "Loja antiga", order: 10, changedAt: ago(15))
+        favorite.removedAt = favorite.changedAt
+        state.favorites.append(favorite)
+        try session.saveBrowserState(state)
+        session.onRemoteBrowserChange?()
+        session.withdrawUndo()
     }
 
     /// Sample albums (0.11), with drawn pictures over two months; "Exames" is sensitive.

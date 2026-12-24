@@ -34,7 +34,7 @@ Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do 
 - Mudanças do iCloud são conferidas: cabeçalho do cofre sem a assinatura da sua chave, item que não abre com ela ou versão antiga de um item reenviada são recusados.
 - Bloqueio automático por inatividade, ao bloquear a tela e quando o Mac dorme. Backups locais rotativos.
 - **Preenchimento automático** no Safari e em apps: escolha o login do site e preencha com Touch ID; também preenche códigos 2FA (macOS 15+). Ative em Ajustes do Sistema › Geral › Preenchimento Automático e Senhas.
-- **Itens apagados**: o que você apaga fica 30 dias numa lixeira, com opção de restaurar; exclusões vindas do iCloud também passam por ela.
+- **Lixeiras**: itens, anexos, passkeys, fotos e vídeos apagados ficam 60 dias e voltam para o lugar de onde saíram; as abas fechadas do Navegador também ficam 60 dias numa lista. Exclusões vindas do iCloud também passam pela lixeira.
 - **Backup do cofre** (Arquivo › Backup do cofre…): exporte uma cópia criptografada para guardar fora do iCloud e restaure dela os itens que sumiram.
 - **Anexos**: fotos, PDFs e arquivos até 50 MB em qualquer item, criptografados e sincronizados pelo iCloud (cada aparelho baixa só o que abrir); no iPhone, dá para escanear documentos.
 - **Documentos**: CNH, RG, passaporte e outros, com validade, aviso de vencimento e fotos ou PDFs anexados.

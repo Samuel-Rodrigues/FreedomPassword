@@ -80,7 +80,7 @@ struct BrowserModelTests {
         browser.openTab(url("b"), isPrivate: false)
         browser.flush()
         #expect(session.browserState.openTabs.map(\.url) == ["https://a.invalid/", "https://b.invalid/"])
-        #expect(session.items.isEmpty && session.trashedItems.isEmpty && session.groups.isEmpty)
+        #expect(session.items.isEmpty && session.vaultTrash.isEmpty && session.groups.isEmpty)
         #expect(session.storage.backups().isEmpty) // tabs never push useful backups out
     }
 
@@ -179,6 +179,41 @@ struct BrowserModelTests {
         #expect(browser.openTabs.map(\.url) == ["https://a.invalid/", "https://b.invalid/"])
         browser.closeAll()
         #expect(browser.openTabs.isEmpty && browser.selectedID == nil)
+    }
+
+    @Test func closedTabsStayAndPrivateOnesNever() async throws {
+        let (session, browser) = try await open()
+        let tab = try #require(browser.openTab(url("a"), isPrivate: false))
+        let hidden = try #require(browser.openTab(url("segredo"), isPrivate: true))
+        browser.close(hidden)
+        browser.close(tab)
+        browser.flush()
+        #expect(browser.closedTabs.map(\.url) == ["https://a.invalid/"])
+        #expect(session.browserState.closedTabs().map(\.id) == [tab])
+        // Still there after the vault locks.
+        session.lock()
+        #expect(browser.closedTabs.isEmpty)
+        try await session.unlock(password: "senha de teste longa")
+        browser.vaultUnlocked()
+        browser.reopen(tab)
+        #expect(browser.openTabs.isEmpty) // the browser is locked
+        try await browser.unlock(password: "senha de teste longa")
+        browser.reopen(tab)
+        #expect(browser.selectedID == tab && browser.closedTabs.isEmpty)
+
+        browser.toggleFavorite(try #require(browser.selectedPage))
+        let favorite = try #require(browser.favorites.first)
+        browser.removeFavorite(favorite.id)
+        #expect(browser.removedFavorites.map(\.id) == [favorite.id])
+        browser.restoreFavorite(favorite.id)
+        #expect(browser.favorites.map(\.id) == [favorite.id] && browser.removedFavorites.isEmpty)
+
+        browser.removeFavorite(favorite.id)
+        browser.close(tab)
+        browser.forgetClosed()
+        let stored = session.browserState
+        #expect(browser.closedTabs.isEmpty && browser.removedFavorites.isEmpty && !browser.canReopenTab)
+        #expect((stored.tabs + stored.favorites).allSatisfy { $0.url.isEmpty && $0.title.isEmpty })
     }
 
     @Test func favorites() async throws {

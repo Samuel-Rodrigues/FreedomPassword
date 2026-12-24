@@ -58,6 +58,17 @@ final class BrowserPage: NSObject {
     @ObservationIgnored private var lastUpgrade: (url: URL, date: Date)?
     @ObservationIgnored private var lastCrash = Date.distantPast
     @ObservationIgnored private var isClosed = false
+    // Where the page is (§22.5).
+    @ObservationIgnored var scroll = 0.0
+    @ObservationIgnored private var videos: [ResumeState.PageVideo] = []
+    /// Videos that did not go on yet since the page was opened again.
+    @ObservationIgnored private var waitingVideos: [ResumeState.PageVideo] = []
+    /// The stored place this page is going back to, until it gets there.
+    @ObservationIgnored private var returning: ResumeState.Tab?
+    /// The next page to appear is the one that was here before, not another one.
+    @ObservationIgnored private var isComingBack = false
+    /// A form was sent from this tab. WebKit's record would hold what was typed, and send it again.
+    @ObservationIgnored private var sentForm = false
 
     init(id: UUID, isPrivate: Bool, configuration: WKWebViewConfiguration, model: BrowserModel) {
         self.id = id
@@ -75,7 +86,14 @@ final class BrowserPage: NSObject {
         webView.isInspectable = true
         #endif
         observe(\.url) { page in
-            if let url = page.webView.url, url.absoluteString != "about:blank" { page.url = url }
+            if let url = page.webView.url, url.absoluteString != "about:blank" {
+                // Sites like YouTube change the address without loading another page: those videos are gone.
+                if !page.isShowing(url.absoluteString) {
+                    page.videos.removeAll { $0.frame == nil }
+                    page.waitingVideos.removeAll { $0.frame == nil }
+                }
+                page.url = url
+            }
             page.report()
         }
         observe(\.title) { page in
@@ -117,19 +135,33 @@ final class BrowserPage: NSObject {
     // MARK: - Going places
 
     /// Shows the address right away, while the blocker gets ready.
-    func willLoad(_ url: URL) {
+    func willLoad(_ url: URL, returningTo place: ResumeState.Tab? = nil) {
         self.url = url
         failure = nil
+        returning = place
+        waitingVideos = place?.videos ?? []
+        videos = []
+        scroll = place?.scroll ?? 0
+        isComingBack = place != nil
     }
 
     func load(_ url: URL) {
         guard !isClosed else { return }
         failure = nil
+        if let history = returning?.history {
+            webView.interactionState = history
+            if webView.backForwardList.currentItem?.url == url { return } // WebKit is loading it
+        }
         webView.load(URLRequest(url: BrowserAddress.secure(url)))
     }
 
     func reload() {
-        if let failed = failure?.url ?? (webView.url == nil ? url : nil) { load(failed) } else { webView.reload() }
+        if let failed = failure?.url ?? (webView.url == nil ? url : nil) {
+            willLoad(failed, returningTo: returning?.url == failed.absoluteString ? returning : nil)
+            load(failed)
+        } else {
+            webView.reload()
+        }
     }
 
     func stop() { webView.stopLoading() }
@@ -140,6 +172,49 @@ final class BrowserPage: NSObject {
     func goForward() {
         failure = nil
         webView.goForward()
+    }
+
+    // MARK: - Where it is
+
+    /// What to store for this tab; nil when there is nothing better than what is stored.
+    var place: ResumeState.Tab? {
+        guard !isPrivate, !isClosed else { return nil }
+        if var returning { // not there yet: offline, or still loading
+            returning.videos = knownVideos
+            return returning
+        }
+        // Not `webView.url`: while another page loads, it already has the next address.
+        guard failure == nil, let url = webView.backForwardList.currentItem?.url, url.scheme == "https" else { return nil }
+        return ResumeState.Tab(url: url.absoluteString, history: sentForm ? nil : webView.interactionState as? Data,
+                               scroll: scroll, videos: knownVideos)
+    }
+
+    func isShowing(_ address: String) -> Bool { url.map { ResumeState.isSamePage($0.absoluteString, address) } ?? false }
+
+    var knownVideos: [ResumeState.PageVideo] { waitingVideos + videos }
+
+    func note(video frame: String?, index: Int, seconds: Double, duration: Double, isPlaying: Bool) {
+        let position = ResumeState.Position(seconds: seconds, duration: duration)
+        if let found = waitingIndex(frame: frame, index: index, duration: duration) {
+            // Still at the start, or stopped where it was taken back to: players like YouTube's throw that video away
+            // and load it again when it is played, so it has to be answered again.
+            if position == nil, seconds < ResumeState.Position.margin { return }
+            if !isPlaying, abs(seconds - waitingVideos[found].position.seconds) < 2 { return }
+            waitingVideos.remove(at: found)
+        }
+        videos.removeAll { $0.isSame(frame: frame, duration: duration) && $0.index == index }
+        guard let position else { return }
+        videos.append(ResumeState.PageVideo(frame: frame, index: index, position: position))
+    }
+
+    /// Where a video that just came up had stopped. No more answers once it plays: starting it over is up to the user.
+    func returnPoint(frame: String?, index: Int, duration: Double) -> Double? {
+        waitingIndex(frame: frame, index: index, duration: duration).map { waitingVideos[$0].position.seconds }
+    }
+
+    private func waitingIndex(frame: String?, index: Int, duration: Double) -> Int? {
+        let matches = waitingVideos.indices.filter { waitingVideos[$0].isSame(frame: frame, duration: duration) }
+        return matches.first { waitingVideos[$0].index == index } ?? matches.first
     }
 
     func fieldsChanged(_ new: PageLogins.Fields) { fields = new }
@@ -250,6 +325,7 @@ extension BrowserPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .cancel }
         let isMainFrame = action.targetFrame?.isMainFrame ?? false
+        if !["GET", "HEAD"].contains(action.request.httpMethod ?? "GET") { sentForm = true } // in any frame
         switch scheme {
         case "https":
             #if os(macOS)
@@ -305,6 +381,15 @@ extension BrowserPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         blockedTrackers = []
         fields = PageLogins.Fields()
+        if isComingBack, returning.map({ ResumeState.isSamePage($0.url, webView.url?.absoluteString ?? "") }) ?? true {
+            isComingBack = false
+        } else { // another page, or this one from the start
+            isComingBack = false
+            returning = nil
+            waitingVideos = []
+            videos = []
+            scroll = 0
+        }
         promptCount = 0
         isSilenced = false
         if let url = webView.url { self.url = url }
@@ -313,7 +398,14 @@ extension BrowserPage: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         lastUpgrade = nil
+        if let place = returning {
+            returning = nil
+            if place.history == nil, place.scroll > 0 {
+                webView.callAsyncJavaScript("scrollTo(0, y)", arguments: ["y": place.scroll], in: nil, in: PageLogins.world)
+            }
+        }
         model?.pageChanged(self)
+        model?.remember(self)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { fail(error) }
@@ -323,6 +415,8 @@ extension BrowserPage: WKNavigationDelegate {
         // Once: a page that keeps crashing is not loaded in a loop.
         if Date.now.timeIntervalSince(lastCrash) > 30 {
             lastCrash = .now
+            (waitingVideos, videos) = (knownVideos, []) // iOS also ends pages to free memory: the videos go on from there
+            isComingBack = true
             webView.reload()
         } else {
             failure = Failure(title: "A página parou de funcionar", detail: "Tente recarregar.", url: url)

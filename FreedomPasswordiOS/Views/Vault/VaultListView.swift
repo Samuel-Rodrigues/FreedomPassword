@@ -10,21 +10,16 @@ struct VaultListView: View {
     @State private var isSearching = false
     @State private var path: [UUID] = []
     @State private var editor: EditorRequest?
-    @State private var pendingDelete: VaultItem?
     @State private var errorMessage: String?
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
 
-    @State private var confirmEmptyTrash = false
+    @State private var showTrash = false
     @State private var groupEditor: GroupEditorRequest?
     @State private var showGroupManager = false
     @State private var showGenerator = false
 
     private var results: [VaultItem] {
-        if filter == .trash {
-            return ItemQuery.results(session.trashedItems, selection: .trash, search: search, order: .modified)
-                .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
-        }
-        return ItemQuery.results(session.scopedItems, selection: filter, search: search, order: order, findings: session.findings)
+        ItemQuery.results(session.scopedItems, selection: filter, search: search, order: order, findings: session.findings)
     }
 
     var body: some View {
@@ -33,13 +28,7 @@ struct VaultListView: View {
                 if results.isEmpty {
                     emptyState
                 } else {
-                    List(results) { item in
-                        if item.isInTrash {
-                            trashedRow(item)
-                        } else {
-                            liveRow(item)
-                        }
-                    }
+                    List(results) { liveRow($0) }
                     .listStyle(.insetGrouped)
                 }
             }
@@ -60,25 +49,12 @@ struct VaultListView: View {
                     if case .new = request, item.kind == .document || item.kind == .mediaAlbum { path = [item.id] }
                 }
             }
-            .confirmationDialog("Apagar “\(pendingDelete?.title ?? "")” de vez?",
-                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible, presenting: pendingDelete) { item in
-                Button("Apagar de vez", role: .destructive) { deletePermanently(item) }
-            } message: { _ in
-                Text("O item sai do cofre em todos os aparelhos e não pode ser restaurado.")
-            }
-            .confirmationDialog("Esvaziar Itens apagados?", isPresented: $confirmEmptyTrash, titleVisibility: .visible) {
-                Button("Apagar \(session.trashedItems.count) \(session.trashedItems.count == 1 ? "item" : "itens") de vez",
-                       role: .destructive) {
-                    do { try session.emptyTrash() } catch { errorMessage = error.localizedDescription }
-                }
-            } message: {
-                Text("Os itens saem do cofre em todos os aparelhos e não podem ser restaurados.")
-            }
             .alert("Não foi possível salvar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") {}
             } message: { Text(errorMessage ?? "") }
             .copyToast()
+            .undoToast()
+            .sheet(isPresented: $showTrash) { VaultTrashView() }
             .menusVisibleNotice()
             .onChange(of: session.isHidden(.media)) { _, hidden in if hidden { leaveAlbums() } }
             .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
@@ -93,9 +69,8 @@ struct VaultListView: View {
         }
     }
 
-    /// "Trabalho", or "Trabalho · Logins" with a filter; "Itens apagados" shows every cofre.
+    /// "Trabalho", or "Trabalho · Logins" with a filter.
     private var title: String {
-        if filter == .trash { return filter.title }
         let scope = session.groups.isEmpty ? "Cofre" : ScopePresentation(session.effectiveScope, session: session).title
         return filter == .all ? scope : "\(scope) · \(filter.title)"
     }
@@ -128,11 +103,8 @@ struct VaultListView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if filter == .trash && !results.isEmpty {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Esvaziar", role: .destructive) { confirmEmptyTrash = true }
-                    .tint(Color.fpDanger)
-            }
+        ToolbarItem(placement: .topBarLeading) {
+            Button { showTrash = true } label: { Label("Lixeira", systemImage: "trash") }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
@@ -142,7 +114,6 @@ struct VaultListView: View {
                     ForEach(session.listedKinds, id: \.self) { kind in
                         Label(kind.pluralName, systemImage: kind.symbolName).tag(SidebarSelection.kind(kind))
                     }
-                    Label("Itens apagados (\(session.trashedItems.count))", systemImage: "trash").tag(SidebarSelection.trash)
                 }
                 Picker("Ordenar por", selection: $order) {
                     ForEach(ItemSortOrder.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -163,24 +134,6 @@ struct VaultListView: View {
                 Label("Novo item", systemImage: "plus")
             }
         }
-    }
-
-    private func trashedRow(_ item: VaultItem) -> some View {
-        NavigationLink(value: item.id) { ItemRowView(item: item, note: TrashText.short(item)) }
-            .swipeActions(edge: .trailing) {
-                Button(role: .destructive) { pendingDelete = item } label: {
-                    Label("Apagar de vez", systemImage: "trash.slash")
-                }
-                .tint(Color.fpDanger)
-            }
-            .swipeActions(edge: .leading) {
-                Button { restore(item) } label: { Label("Restaurar", systemImage: "arrow.uturn.backward") }
-                    .tint(Color.fpAccent)
-            }
-            .contextMenu {
-                Button { restore(item) } label: { Label("Restaurar", systemImage: "arrow.uturn.backward") }
-                Button(role: .destructive) { pendingDelete = item } label: { Label("Apagar de vez", systemImage: "trash.slash") }
-            }
     }
 
     private func liveRow(_ item: VaultItem) -> some View {
@@ -219,9 +172,6 @@ struct VaultListView: View {
             } actions: {
                 Button(kind.newItemTitle) { editor = .new(kind) }
             }
-        } else if filter == .trash {
-            ContentUnavailableView("Nenhum item apagado", systemImage: "trash",
-                                   description: Text("Itens apagados ficam aqui por 30 dias, e dá para restaurá-los. Depois saem do cofre."))
         } else {
             ContentUnavailableView {
                 Label(filter == .favorites ? "Nenhum favorito" : "O cofre está vazio",
@@ -306,16 +256,6 @@ struct VaultListView: View {
         case .edit(let item) where item.kind == .mediaAlbum: editor = nil
         default: break
         }
-        if pendingDelete?.kind == .mediaAlbum { pendingDelete = nil }
-    }
-
-    private func restore(_ item: VaultItem) {
-        do { try session.restore(id: item.id) } catch { errorMessage = error.localizedDescription }
-    }
-
-    private func deletePermanently(_ item: VaultItem) {
-        do { try session.deletePermanently(id: item.id) } catch { errorMessage = error.localizedDescription }
-        path.removeAll { $0 == item.id }
     }
 }
 
@@ -334,17 +274,13 @@ enum EditorRequest: Identifiable {
 struct ItemRowView: View {
     let item: VaultItem
     var reason: String?
-    /// Plain secondary line instead of the subtitle (trash: "Apagado em … · 29 dias para sair").
-    var note: String?
 
     var body: some View {
         HStack(spacing: Spacing.md) {
             if item.kind == .mediaAlbum { AlbumCover(album: item, size: 40) } else { ItemIcon(kind: item.kind, size: 32) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? "Sem título" : item.title).lineLimit(1)
-                if let note {
-                    Text(note).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                } else if let reason {
+                if let reason {
                     Label(reason, systemImage: "exclamationmark.triangle")
                         .font(.subheadline).foregroundStyle(Color.fpWarning).lineLimit(1)
                 } else {

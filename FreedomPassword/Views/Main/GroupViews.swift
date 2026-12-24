@@ -371,7 +371,7 @@ struct GroupDeleteView: View {
                 Picker("Itens", selection: $choice) {
                     if !others.isEmpty { Text("Mover para outro cofre").tag(Choice.move) }
                     Text("Deixar sem cofre").tag(Choice.ungroup)
-                    Text("Apagar junto (vão para Itens apagados por 30 dias)").tag(Choice.trash)
+                    Text("Apagar junto (vão para a lixeira por \(TrashText.days) dias)").tag(Choice.trash)
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()

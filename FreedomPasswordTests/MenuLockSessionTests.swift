@@ -86,19 +86,19 @@ struct MenuLockSessionTests {
         for item in [inGroup, trashed, login, old] { try session.save(item) }
         try session.moveToTrash(id: trashed.id)
         try session.moveToTrash(id: old.id)
-        #expect(session.scopedItems.count == 2 && session.trashedItems.count == 2)
+        #expect(session.scopedItems.count == 2 && session.vaultTrash.map(\.item.id) == [old.id])
 
         try await session.lockMenus([.media], password: Self.menus, masterPassword: Self.master)
         #expect(session.scopedItems.map(\.id) == [login.id] && session.listedItems.map(\.id) == [login.id])
-        #expect(session.trashedItems.map(\.id) == [old.id] && !session.listedKinds.contains(.mediaAlbum))
+        #expect(session.mediaTrash.isEmpty && !session.listedKinds.contains(.mediaAlbum))
         // Actions on what the user sees do not destroy what they do not.
-        try session.emptyTrash()
+        try session.deleteForGood(session.vaultTrash)
         #expect(session.item(id: old.id) == nil && session.item(id: trashed.id) != nil)
         try session.deleteGroup(id: group.id, items: .trashItems)
         #expect(session.item(id: inGroup.id)?.isInTrash == false)
 
         try await session.openMenus(password: Self.menus)
-        #expect(session.scopedItems.contains { $0.id == inGroup.id } && session.trashedItems.contains { $0.id == trashed.id })
+        #expect(session.scopedItems.contains { $0.id == inGroup.id } && session.mediaTrash.contains { $0.item.id == trashed.id })
         #expect(session.listedKinds == ItemKind.itemKinds)
     }
 

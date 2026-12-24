@@ -33,6 +33,16 @@ nonisolated enum MediaVideo {
         return MediaImage.Preview(jpeg: jpeg, capturedAt: try? await created?.load(.dateValue), duration: duration.seconds)
     }
 
+    /// Goes to a point before playing. AVFoundation refuses to move an item that is not ready yet.
+    @MainActor static func move(_ player: AVPlayer, to seconds: Double) async -> Bool {
+        for _ in 0..<200 where player.currentItem?.status == .unknown {
+            guard !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard player.currentItem?.status == .readyToPlay else { return false }
+        return await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
     /// Best quality first. Presets only scale down, never up.
     private static let presets = [
         AVAssetExportPresetHEVC1920x1080, AVAssetExportPreset1280x720, AVAssetExportPreset960x540,

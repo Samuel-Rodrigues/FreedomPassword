@@ -189,7 +189,7 @@ struct BackupView: View {
                     infoRow("checkmark.circle", "\(plan.stillInVault) \(plan.stillInVault == 1 ? "item ainda está" : "itens ainda estão") no cofre e \(plan.stillInVault == 1 ? "fica" : "ficam") como \(plan.stillInVault == 1 ? "está" : "estão").")
                 }
                 if plan.inTrash > 0 {
-                    infoRow("trash", "\(plan.inTrash) \(plan.inTrash == 1 ? "item está" : "itens estão") em Itens apagados: restaure por lá.")
+                    infoRow("trash", "\(plan.inTrash) \(plan.inTrash == 1 ? "item está" : "itens estão") na lixeira: restaure por lá.")
                 }
             }
             if let error { InlineError(message: error) }

@@ -202,7 +202,7 @@ struct GroupManagerView: View {
             } message: { group in
                 let count = count(of: group)
                 Text(count == 0 ? "Ele não tem itens."
-                     : "Ele tem \(count == 1 ? "1 item" : "\(count) itens"). Itens apagados ficam 30 dias em “Itens apagados”.")
+                     : "Ele tem \(count == 1 ? "1 item" : "\(count) itens"). O que você apagar fica \(TrashText.days) dias na lixeira.")
             }
             .confirmationDialog("Mover os itens de “\(choosingTarget?.title ?? "")” para:",
                                 isPresented: Binding(get: { choosingTarget != nil }, set: { if !$0 { choosingTarget = nil } }),

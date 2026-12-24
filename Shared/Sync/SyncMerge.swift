@@ -28,11 +28,19 @@ nonisolated enum SyncMerge {
             kept.passwordHistory = Array(history.prefix(LoginItem.historyLimit))
             winner.content = .login(kept)
         }
-        // Photos added to one album on two devices: keep both sets. A photo deleted on one side may come back, which is
-        // better than losing one that was just added.
+        // Photos added to one album on two devices: keep both sets. A photo deleted for good on one side may come back,
+        // which is better than losing one that was just added.
         if winner.kind == .mediaAlbum, loser.kind == .mediaAlbum {
-            let known = Set(winner.attachments.map(\.id))
+            let known = Set(winner.storedAttachments.map(\.id))
             winner.attachments += loser.attachments.filter { !known.contains($0.id) }
+        }
+        // What one side sent to the item's trash stays there, unless the winner still uses it or restored it.
+        let stored = Set(winner.storedAttachments.map(\.id))
+        winner.trashedAttachments += loser.trashedAttachments.filter { !stored.contains($0.id) }
+        if case .login(var kept) = winner.content, case .login(let lost) = loser.content {
+            let known = Set(kept.passkeys.map(\.credentialID) + kept.trashedPasskeys.map(\.id))
+            kept.trashedPasskeys += lost.trashedPasskeys.filter { !known.contains($0.id) }
+            winner.content = .login(kept)
         }
         // Tabs and favorites: entry by entry, so a tab opened here and another closed there both count.
         if case .browser(let mine) = winner.content, case .browser(let theirs) = loser.content {

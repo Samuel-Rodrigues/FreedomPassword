@@ -63,8 +63,10 @@ struct ItemDetailView: View {
             .buttonStyle(.borderless)
             .help(item.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos")
             .accessibilityLabel(item.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos")
-            Button("Editar") { handler.edit(item) }
-                .help("Editar (⌘E)")
+            if !item.isInTrash {
+                Button("Editar") { handler.edit(item) }
+                    .help("Editar (⌘E)")
+            }
         }
     }
 
@@ -453,7 +455,7 @@ private struct PasskeysSection: View {
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Apagar…", role: .destructive) { handler.deletePasskey(item, passkey) }
+                        Button("Apagar", role: .destructive) { handler.deletePasskey(item, passkey) }
                             .disabled(item.isInTrash)
                     }
                     .padding(.horizontal, Spacing.lg)

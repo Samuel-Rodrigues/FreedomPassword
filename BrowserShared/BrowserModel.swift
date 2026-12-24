@@ -28,7 +28,13 @@ final class BrowserModel {
     private(set) var state = BrowserState()
     private(set) var privateTabs: [BrowserEntry] = []
     /// The tab on screen; nil = "Nova aba" (favorites and open tabs).
-    private(set) var selectedID: UUID?
+    private(set) var selectedID: UUID? {
+        didSet {
+            guard isOpen, selectedID != oldValue else { return }
+            let tab = selectedID.flatMap { id in openTabs.contains { $0.id == id } ? id : nil } // never a private one
+            session.updateResume { $0.selectedTab = tab }
+        }
+    }
     /// "Nova aba" and the tab list show the private side.
     var isPrivate = false {
         didSet {
@@ -56,7 +62,6 @@ final class BrowserModel {
     @ObservationIgnored private var privateStore: WKWebsiteDataStore?
     @ObservationIgnored private var rules: Task<WKContentRuleList?, Never>?
     @ObservationIgnored private(set) var ruleList: WKContentRuleList?
-    @ObservationIgnored private var closed: [BrowserEntry] = []
     @ObservationIgnored private var recentlyUsed: [UUID] = []
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveDeadline = Date.distantFuture
@@ -83,7 +88,10 @@ final class BrowserModel {
     var visibleTabs: [BrowserEntry] { isPrivate ? privateTabs : openTabs }
     var favorites: [BrowserEntry] { state.liveFavorites }
     var selectedPage: BrowserPage? { selectedID.flatMap { pages[$0] } }
-    var canReopenTab: Bool { !closed.isEmpty }
+    /// Closed tabs and removed favorites, kept for `BrowserState.removalRetention` ("Fechadas"). Never a private tab.
+    var closedTabs: [BrowserEntry] { state.closedTabs() }
+    var removedFavorites: [BrowserEntry] { state.removedFavorites() }
+    var canReopenTab: Bool { !closedTabs.isEmpty }
 
     func page(showing webView: WKWebView) -> BrowserPage? { pages.values.first { $0.webView === webView } }
 
@@ -114,11 +122,21 @@ final class BrowserModel {
             for site in sites.split(separator: "|") { newTab(); go(to: String(site)) }
         }
         #endif
+        reopenLastTab()
+    }
+
+    /// The app was closed, or the pages waited too long: the tab that was on screen comes back. Not if another device
+    /// took it to a new address: that one loads only when chosen.
+    private func reopenLastTab() {
+        guard selectedID == nil, !isPrivate, let id = session.resume.selectedTab,
+              let entry = openTabs.first(where: { $0.id == id }), session.resume.tabs[id]?.url == entry.url else { return }
+        select(id)
     }
 
     /// With the vault, on leaving the app (iPhone), by the button, or after `idleLimit` without use.
     func lock() {
         guard isOpen else { return }
+        rememberPlaces()
         isOpen = false
         idleWatch?.cancel()
         flush()
@@ -159,13 +177,13 @@ final class BrowserModel {
         dropPagesOfClosedTabs()
         for page in pages.values { pageChanged(page) }
         dropPagesMovedElsewhere()
+        rememberPlaces()
     }
 
     private func vaultWillLock() {
         lock()
         flush() // it may have been locked already, with a change from a page since then
         state = BrowserState()
-        closed = []
     }
 
     private func discardPages() {
@@ -196,6 +214,7 @@ final class BrowserModel {
 
     private func dropPagesOfClosedTabs() {
         let open = Set((openTabs + privateTabs).map(\.id))
+        session.updateResume(within: 1) { $0.keepTabs(open) }
         for id in pages.keys where !open.contains(id) { drop(id) }
         if let selectedID, !open.contains(selectedID) { self.selectedID = nil }
     }
@@ -203,6 +222,18 @@ final class BrowserModel {
     private func drop(_ id: UUID) {
         pages.removeValue(forKey: id)?.tearDown()
         recentlyUsed.removeAll { $0 == id }
+    }
+
+    // MARK: - Where the tabs were (§22.5)
+
+    /// Stores the scroll, the back list and the videos of the page, on this device only.
+    func remember(_ page: BrowserPage) {
+        guard pages[page.id] === page, let place = page.place else { return }
+        session.updateResume { $0.tabs[page.id] = place }
+    }
+
+    func rememberPlaces() {
+        for page in pages.values { remember(page) }
     }
 
     // MARK: - Saving
@@ -320,9 +351,8 @@ final class BrowserModel {
         if let index = privateTabs.firstIndex(where: { $0.id == id }) {
             privateTabs.remove(at: index)
         } else {
-            closed.append(siblings[position])
-            closed = closed.suffix(20)
             markRemoved(id, in: \.tabs)
+            session.updateResume(within: 1) { $0.tabs[id] = nil }
         }
         drop(id)
         if privateTabs.isEmpty { privateStore = nil } // its cookies go with the last private tab
@@ -333,9 +363,42 @@ final class BrowserModel {
         for tab in visibleTabs { close(tab.id) }
     }
 
+    // MARK: - Closed tabs
+
+    /// The last tab closed.
     func reopenTab() {
-        guard let entry = closed.popLast(), let url = URL(string: entry.url) else { return }
-        openTab(url, isPrivate: false)
+        if let entry = closedTabs.first { reopen(entry.id) }
+    }
+
+    /// Opens a closed tab again, on this device. It loads the address: the scroll and the videos went when it closed.
+    func reopen(_ id: UUID) {
+        guard isOpen, closedTabs.contains(where: { $0.id == id }) else { return }
+        state.bringBack(id, in: \.tabs)
+        if let index = state.tabs.firstIndex(where: { $0.id == id }) { state.tabs[index].device = Self.deviceName }
+        scheduleSave(within: 1)
+        select(id)
+    }
+
+    func restoreFavorite(_ id: UUID) {
+        state.bringBack(id, in: \.favorites)
+        scheduleSave(within: 1)
+    }
+
+    /// Forgets one closed tab or removed favorite (with its copies: the same address may have been removed before).
+    func forget(_ entry: BrowserEntry) {
+        state.erase([entry.id], in: \.tabs)
+        if state.favorites.contains(where: { $0.id == entry.id }) {
+            state.erase(Set(state.favorites.filter { $0.url == entry.url }.map(\.id)), in: \.favorites)
+        }
+        scheduleSave(within: 1)
+    }
+
+    /// Forgets all of them, on every device.
+    func forgetClosed() {
+        state.erase(Set(state.tabs.map(\.id)), in: \.tabs)
+        state.erase(Set(state.favorites.map(\.id)), in: \.favorites)
+        scheduleSave(within: 1)
+        flush()
     }
 
     private func markRemoved(_ id: UUID, in list: WritableKeyPath<BrowserState, [BrowserEntry]>) {
@@ -377,12 +440,13 @@ final class BrowserModel {
         let page = BrowserPage(id: entry.id, isPrivate: isPrivate, configuration: makeConfiguration(isPrivate: isPrivate), model: self)
         page.recordedURL = entry.url
         pages[entry.id] = page
-        if let url = URL(string: entry.url) { load(url, in: page) }
+        let place = isPrivate ? nil : session.resume.tabs[entry.id]
+        if let url = URL(string: entry.url) { load(url, in: page, returningTo: place?.url == entry.url ? place : nil) }
         discardLeastUsed()
     }
 
-    private func load(_ url: URL, in page: BrowserPage) {
-        page.willLoad(url)
+    private func load(_ url: URL, in page: BrowserPage, returningTo place: ResumeState.Tab? = nil) {
+        page.willLoad(url, returningTo: place)
         Task {
             await prepareRules() // nothing loads before the blocker is ready
             page.load(url)
@@ -397,7 +461,9 @@ final class BrowserModel {
     /// Old pages leave memory and load again when chosen. Private ones stay: they exist nowhere else.
     private func discardLeastUsed() {
         for id in recentlyUsed where pages.count > Self.livePageLimit {
-            if id != selectedID, let page = pages[id], !page.isPrivate { drop(id) }
+            guard id != selectedID, let page = pages[id], !page.isPrivate else { continue }
+            remember(page)
+            drop(id)
         }
     }
 
@@ -416,6 +482,7 @@ final class BrowserModel {
         TrackerReporter.install(in: configuration.userContentController, model: self)
         PageLogins.install(in: configuration.userContentController, model: self)
         UseReporter.install(in: configuration.userContentController, model: self)
+        if !isPrivate { PagePlace.install(in: configuration.userContentController, model: self) }
         return configuration
     }
 
@@ -468,11 +535,13 @@ final class BrowserModel {
         page.reload()
     }
 
-    /// Signs out of every site on this device. Tabs, favorites and downloaded files stay.
+    /// Signs out of every site on this device, and forgets where the pages were. Tabs, favorites and downloaded files stay.
     func clearWebsiteData() async {
         let store = dataStore(isPrivate: false)
         for page in pages.values where !page.isPrivate { drop(page.id) }
         if let selectedID, pages[selectedID] == nil { self.selectedID = nil }
+        session.updateResume { $0.tabs = [:] }
+        session.flushResume()
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
 

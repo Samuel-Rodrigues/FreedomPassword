@@ -96,7 +96,7 @@ struct CloudIntegrationTests {
         restarted.start()
         mac.vaultUnlocked()
         #expect(await converge([restarted, syncB]) { hosts(phone).contains("ultima.invalid") })
-        #expect(a.trashedItems.isEmpty && b.trashedItems.isEmpty && b.items.isEmpty)
+        #expect(a.vaultTrash.isEmpty && b.vaultTrash.isEmpty && b.items.isEmpty)
 
         restarted.stop()
         syncB.stop()
@@ -158,7 +158,7 @@ struct CloudIntegrationTests {
         // A sends an item to the trash: B gets it in the trash too. A empties the trash: it leaves B as well.
         try a.moveToTrash(id: correio.id)
         #expect(await converge([syncA, syncB]) { b.item(id: correio.id)?.isInTrash == true })
-        try a.emptyTrash()
+        try a.deleteForGood(a.vaultTrash)
         #expect(await converge([syncA, syncB]) { b.item(id: correio.id) == nil })
 
         // Conflict: both edit the same item before syncing; the later edit (B) wins, A's password is kept.

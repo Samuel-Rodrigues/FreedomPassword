@@ -13,6 +13,8 @@ nonisolated struct VaultLocation: Sendable {
     /// Items the AutoFill extension made (new passkeys), sealed with the vault key, waiting for the app to take them
     /// into the vault. The extension never writes `cofre.fpvault` itself.
     var inboxURL: URL { directory.appending(path: "entrada.json") }
+    /// Where the tabs and videos were (`ResumeState`), sealed with the vault key. This device only.
+    var resumeURL: URL { directory.appending(path: "continuar.fpestado") }
     /// Encrypted attachment files (`<id>.fpanexo`), one per attachment.
     var attachmentsDirectory: URL { directory.appending(path: "Anexos", directoryHint: .isDirectory) }
     /// Files of attachments whose item was deleted for good from iCloud, kept 60 days (like the copies of the vault
@@ -114,6 +116,25 @@ nonisolated struct VaultStorage: Sendable {
         try file.encoded().write(to: location.vaultURL, options: .atomic)
         #endif
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: location.vaultURL.path)
+    }
+
+    // MARK: - Where the tabs and videos were (already encrypted)
+
+    func readResume() -> Data? { try? Data(contentsOf: location.resumeURL) }
+
+    func writeResume(_ sealed: Data) throws {
+        try makeDirectory(location.directory)
+        var url = location.resumeURL
+        #if os(iOS)
+        try sealed.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try sealed.write(to: url, options: .atomic)
+        #endif
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // It is about this device: not in its iCloud or Time Machine backups. Each write makes a new file.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
     }
 
     // MARK: - Attachment files (already encrypted)

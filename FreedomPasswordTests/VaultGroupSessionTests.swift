@@ -72,14 +72,14 @@ struct VaultGroupSessionTests {
         #expect(session.scope == .all)
         #expect(session.groups.map(\.id) == [b.id])
         #expect(session.items.allSatisfy { $0.groupID == b.id })
-        #expect(session.trashedItems.isEmpty) // the trashed group is not listed
+        #expect(session.vaultTrash.map(\.item.id) == [a.id])
 
         try session.deleteGroup(id: b.id, items: .trashItems)
         #expect(session.groups.isEmpty)
         #expect(session.items.isEmpty)
-        #expect(session.trashedItems.count == 2)
+        #expect(session.vaultTrash.count == 4)
 
-        try session.emptyTrash() // takes the trashed groups too
+        try session.deleteForGood(session.vaultTrash) // the groups too
         #expect(session.encryptedItemIDs.isEmpty)
     }
 

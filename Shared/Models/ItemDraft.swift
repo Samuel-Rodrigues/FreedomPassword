@@ -140,6 +140,7 @@ nonisolated struct ItemDraft: Equatable {
         // The editor has no passkey fields: keep the ones the item has.
         if case .login(let old) = item.content, case .login(var edited) = newContent {
             edited.passkeys = old.passkeys
+            edited.trashedPasskeys = old.trashedPasskeys
             newContent = .login(edited)
         }
         item.content = newContent

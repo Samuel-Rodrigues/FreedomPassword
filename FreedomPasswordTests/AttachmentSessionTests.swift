@@ -37,8 +37,11 @@ struct AttachmentSessionTests {
         try await session.unlock(password: Self.password)
         #expect(try await session.attachmentData(try #require(session.item(id: item.id)?.attachments.first)) == data)
 
-        try session.deleteAttachment(ref.id, from: item.id)
+        try session.trashAttachment(ref.id, from: item.id)
         #expect(session.item(id: item.id)?.attachments.isEmpty == true)
+        session.removeOrphanAttachments()
+        #expect(session.storage.hasAttachment(ref.id)) // it waits in the trash
+        try session.deleteForGood(session.vaultTrash)
         #expect(!session.storage.hasAttachment(ref.id))
         #expect(changes.last == .attachmentDeletion(ref.id))
     }
@@ -53,7 +56,7 @@ struct AttachmentSessionTests {
         let b = try await session.addAttachment(to: remote.id, fileName: "b.txt", contentType: "public.plain-text", data: Data("b".utf8))
 
         try session.moveToTrash(id: gone.id)
-        try session.emptyTrash()
+        try session.deleteForGood(session.vaultTrash)
         #expect(!session.storage.hasAttachment(a.id))
 
         try session.applyRemoteDeletion(id: remote.id) // to the trash
@@ -109,7 +112,7 @@ struct AttachmentBackupTests {
         #expect(archive.range(of: data) == nil) // nothing readable inside the zip
 
         try session.moveToTrash(id: item.id)
-        try session.emptyTrash()
+        try session.deleteForGood(session.vaultTrash)
 
         let url = FileManager.default.temporaryDirectory.appending(path: "teste-\(UUID().uuidString).fpbackup")
         try archive.write(to: url)

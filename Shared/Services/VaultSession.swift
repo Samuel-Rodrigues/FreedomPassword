@@ -63,10 +63,17 @@ final class VaultSession {
     }
     /// `items` without the albums while Mídias are a hidden menu: what any list, count or search may show.
     var listedItems: [VaultItem] { items.filter { !isHidden($0) } }
-    /// "Itens apagados", most recently deleted first (trashed groups are not listed).
-    var trashedItems: [VaultItem] {
-        allItems.filter { $0.isInTrash && !$0.isInternal && !isHidden($0) }
-            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    /// The vault's trash: items, cofres, files and passkeys. Albums and photos are in `mediaTrash`, tabs in `BrowserState`.
+    var vaultTrash: [TrashEntry] { TrashEntry.all(in: allItems, media: false) }
+    /// The trash of Mídias: albums and photos. Nothing while Mídias are locked.
+    var mediaTrash: [TrashEntry] { mediaIsOpen ? TrashEntry.all(in: allItems, media: true) : [] }
+    /// What was just sent to the trash, for "Desfazer". Gone after a few seconds.
+    private(set) var undoOffer: UndoOffer?
+    @ObservationIgnored private var undoTask: Task<Void, Never>?
+
+    struct UndoOffer: Equatable {
+        let id = UUID()
+        let entry: TrashEntry
     }
     /// The live "Cofres", in menu order.
     var groups: [VaultItem] {
@@ -139,6 +146,11 @@ final class VaultSession {
     @ObservationIgnored var onWillLock: (() -> Void)?
     /// Tabs or favorites arrived from another device.
     @ObservationIgnored var onRemoteBrowserChange: (() -> Void)?
+
+    /// Where the tabs and the videos were; empty while locked. Change it with `updateResume`.
+    @ObservationIgnored private(set) var resume = ResumeState()
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    @ObservationIgnored private var resumeDeadline = Date.distantFuture
 
     @ObservationIgnored private var file: VaultFile?
     @ObservationIgnored private var vault: UnlockedVault?
@@ -280,10 +292,13 @@ final class VaultSession {
 
     func lock() {
         backupOpener = nil
+        withdrawUndo()
         hideMenus()
         closeMedia()
         guard phase == .unlocked else { return }
         onWillLock?()
+        flushResume()
+        resume = ResumeState()
         vault = nil
         unlockKey = nil
         allItems = []
@@ -307,6 +322,8 @@ final class VaultSession {
         vault = opened
         unlockKey = key
         allItems = decrypted
+        // Damaged, or of another vault: there is just nothing to go back to.
+        resume = storage.readResume().flatMap { try? opened.openResumeState($0) } ?? ResumeState()
         unreadableItemCount = failures
         phase = .unlocked
     }
@@ -360,37 +377,116 @@ final class VaultSession {
         for item in added { onLocalChange?(.item(item.id)) }
     }
 
-    /// Sends an item to "Itens apagados" (synced like any edit). It leaves for good after `Trash.retention`.
-    func moveToTrash(id: VaultItem.ID, now: Date = .now) throws {
-        guard var item = allItems.first(where: { $0.id == id }), !item.isInTrash else { return }
+    // MARK: - Trash
+
+    /// Sends an item to the trash (synced like any edit). It leaves for good after `Trash.retention`.
+    func moveToTrash(id: VaultItem.ID, now: Date = .now, offeringUndo: Bool = true) throws {
+        guard var item = allItems.first(where: { $0.id == id }), !item.isInTrash, !item.isSingleton else { return }
         item.deletedAt = now
         try save(item, now: now)
         breaches?[id] = nil
+        if offeringUndo { offerUndo(TrashEntry(item: item, content: .item, deletedAt: now)) }
     }
 
-    /// Brings an item back from the trash.
+    /// Sends a file, or an album's photo, to the trash. The encrypted file stays, here and in iCloud, until it leaves it.
+    func trashAttachment(_ attachmentID: UUID, from itemID: VaultItem.ID, now: Date = .now) throws {
+        guard var item = item(id: itemID), let ref = item.attachments.first(where: { $0.id == attachmentID }),
+              item.trashAttachment(attachmentID, at: now) else { return }
+        try save(item, now: now)
+        offerUndo(TrashEntry(item: item, content: .attachment(ref), deletedAt: now))
+    }
+
+    /// Sends one passkey of a login to the trash (the site still has its public key: the user removes it there too).
+    func trashPasskey(itemID: VaultItem.ID, credentialID: Data, now: Date = .now) throws {
+        guard var item = item(id: itemID), case .login(let login) = item.content,
+              let passkey = login.passkeys.first(where: { $0.credentialID == credentialID }),
+              item.trashPasskey(credentialID, at: now) else { return }
+        try save(item, now: now)
+        offerUndo(TrashEntry(item: item, content: .passkey(passkey), deletedAt: now))
+    }
+
+    /// Brings an item back from the trash. A cofre comes back with the items deleted together with it.
     func restore(id: VaultItem.ID, now: Date = .now) throws {
-        guard var item = allItems.first(where: { $0.id == id }), item.isInTrash else { return }
-        item.deletedAt = nil
+        guard let item = allItems.first(where: { $0.id == id }), let deletedAt = item.deletedAt else { return }
+        let together = item.isVaultGroup
+            ? allItems.filter { $0.groupID == id && $0.deletedAt.map { abs($0.timeIntervalSince(deletedAt)) < 0.01 } ?? false } : []
+        try saveAll(([item] + together).map { item in
+            var item = item
+            item.deletedAt = nil
+            return item
+        }, now: now)
+    }
+
+    /// Puts something back where it was.
+    func restore(_ entry: TrashEntry, now: Date = .now) throws {
+        if undoOffer?.entry.id == entry.id { withdrawUndo() }
+        guard var item = item(id: entry.item.id) else { return }
+        switch entry.content {
+        case .item:
+            try restore(id: item.id, now: now)
+            return
+        case .attachment(let ref):
+            guard item.restoreAttachment(ref.id) else { return }
+        case .passkey(let passkey):
+            guard item.restorePasskey(passkey.credentialID) else { return }
+        }
         try save(item, now: now)
     }
 
-    /// Deletes every trashed item for good (here and in iCloud), except hidden albums: the user was not told of them.
-    func emptyTrash() throws {
-        for item in allItems where item.isInTrash && !isHidden(item) { try deletePermanently(id: item.id) }
+    /// Deletes for good, here and in iCloud, with one write per item.
+    func deleteForGood(_ entries: [TrashEntry], now: Date = .now) throws {
+        if let offer = undoOffer, entries.contains(where: { $0.id == offer.entry.id }) { withdrawUndo() }
+        for (itemID, group) in Dictionary(grouping: entries, by: \.item.id) {
+            if group.contains(where: { $0.content == .item }) {
+                // Restored meanwhile, here or on another device: it is not in the trash any more.
+                if item(id: itemID)?.isInTrash == true { try deletePermanently(id: itemID) }
+                continue
+            }
+            let ids = Set(group.map(\.id))
+            try emptyOwnTrash(of: itemID, now: now, attachments: { ids.contains(.attachment($0.id, of: itemID)) },
+                              passkeys: { ids.contains(.passkey($0.id, of: itemID)) })
+        }
     }
 
-    /// Deletes for good the trashed items whose 30 days are over. Run after sync starts, so the deletions go out.
+    /// Deletes for good what has been in the trash for `Trash.retention`. Run after sync starts, so the deletions go out.
     func purgeExpiredTrash(now: Date = .now) throws {
-        for item in Trash.expired(allItems, now: now) { try deletePermanently(id: item.id) }
+        for item in Trash.expired(allItems, now: now) where !item.isSingleton { try deletePermanently(id: item.id) }
+        for item in allItems {
+            // The date of the item stays: cleaning up must not win over an edit made on another device.
+            try emptyOwnTrash(of: item.id, now: item.modifiedAt, attachments: { Trash.isExpired($0.deletedAt, now: now) },
+                              passkeys: { Trash.isExpired($0.deletedAt, now: now) })
+        }
+        // Closed tabs too, even if the browser is not used any more.
+        if vaultID.flatMap({ item(id: BrowserState.itemID(vaultID: $0)) }) != nil { try saveBrowserState(browserState, now: now) }
     }
 
-    /// Removes one passkey from a login (the site still has its public key: the user removes it there too).
-    func deletePasskey(itemID: VaultItem.ID, credentialID: Data) throws {
-        guard var item = allItems.first(where: { $0.id == itemID }), case .login(var login) = item.content else { return }
-        login.passkeys.removeAll { $0.credentialID == credentialID }
-        item.content = .login(login)
-        try save(item)
+    private func emptyOwnTrash(of itemID: VaultItem.ID, now: Date, attachments: (TrashedAttachment) -> Bool,
+                               passkeys: (TrashedPasskey) -> Bool) throws {
+        guard let old = item(id: itemID) else { return }
+        var item = old
+        let files = item.emptyOwnTrash(attachments: attachments, passkeys: passkeys)
+        guard item != old else { return }
+        try save(item, now: now)
+        for fileID in files.reversed() { // the original last
+            storage.deleteAttachment(fileID)
+            onLocalChange?(.attachmentDeletion(fileID))
+        }
+    }
+
+    private func offerUndo(_ entry: TrashEntry) {
+        let offer = UndoOffer(entry: entry)
+        undoOffer = offer
+        undoTask?.cancel()
+        undoTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            if self?.undoOffer == offer { self?.undoOffer = nil }
+        }
+    }
+
+    func withdrawUndo() {
+        undoTask?.cancel()
+        if undoOffer != nil { undoOffer = nil }
     }
 
     // MARK: - Inbox (passkeys made by the AutoFill extension)
@@ -519,13 +615,17 @@ final class VaultSession {
             brought.append(id)
             return true
         }
+        func bringFiles(_ ref: AttachmentRef) -> AttachmentRef? {
+            guard bring(ref.id) else { return nil }
+            var ref = ref
+            if let thumbnail = ref.thumbnailID, !bring(thumbnail) { ref.thumbnailID = nil }
+            return ref
+        }
         var items = restored
         for index in items.indices {
-            items[index].attachments = items[index].attachments.compactMap { ref in
-                guard bring(ref.id) else { return nil }
-                var ref = ref
-                if let thumbnail = ref.thumbnailID, !bring(thumbnail) { ref.thumbnailID = nil }
-                return ref
+            items[index].attachments = items[index].attachments.compactMap(bringFiles)
+            items[index].trashedAttachments = items[index].trashedAttachments.compactMap { trashed in
+                bringFiles(trashed.ref).map { TrashedAttachment(ref: $0, deletedAt: trashed.deletedAt) }
             }
         }
         try addImported(items)
@@ -534,13 +634,13 @@ final class VaultSession {
 
     /// Encrypted attachment files of the live and trashed items that are on this device, for an exported backup.
     func attachmentFilesForBackup() -> [(id: UUID, url: URL)] {
-        allItems.flatMap(\.attachments).flatMap(\.fileIDs).compactMap { id in storage.attachmentFile(id).map { (id, $0) } }
+        allItems.flatMap(\.storedAttachments).flatMap(\.fileIDs).compactMap { id in storage.attachmentFile(id).map { (id, $0) } }
     }
 
     /// Before a backup: brings from iCloud the attachment files that are not on this device (each device only
     /// downloads what it opens). Returns the names of the files that could not be brought.
     func downloadMissingAttachments(progress: (_ done: Int, _ total: Int) -> Void = { _, _ in }) async -> [String] {
-        let missing = allItems.flatMap(\.attachments).flatMap { ref in
+        let missing = allItems.flatMap(\.storedAttachments).flatMap { ref in
             ref.fileIDs.map { (id: $0, name: ref.fileName, isOriginal: $0 == ref.id) }
         }.filter { storage.attachmentFile($0.id) == nil }
         var failed: [String] = []
@@ -554,7 +654,7 @@ final class VaultSession {
 
     func deletePermanently(id: VaultItem.ID) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
-        let attachments = allItems.first { $0.id == id }?.attachments ?? []
+        let attachments = allItems.first { $0.id == id }?.storedAttachments ?? []
         newFile.items.removeAll { $0.id == id }
         try write(newFile)
         onLocalChange?(.deletion(id))
@@ -593,6 +693,7 @@ final class VaultSession {
         mediaWatch?.cancel()
         mediaWatch = nil
         thumbnails.removeAllObjects()
+        if undoOffer?.entry.item.kind == .mediaAlbum { withdrawUndo() }
         if mediaIsOpen { mediaIsOpen = false }
         menuClosed(.media)
     }
@@ -608,7 +709,7 @@ final class VaultSession {
     /// True for an album's photo while Mídias are closed. Files attached to logins, notes and cards are not affected.
     private func isClosedMedia(_ ref: AttachmentRef) -> Bool {
         if mediaIsOpen { return false }
-        return allItems.contains { $0.kind == .mediaAlbum && $0.attachments.contains { $0.id == ref.id } }
+        return allItems.contains { $0.kind == .mediaAlbum && $0.storedAttachments.contains { $0.id == ref.id } }
     }
 
     // MARK: - Menus trancados
@@ -815,21 +916,10 @@ final class VaultSession {
         return downloaded
     }
 
-    func deleteAttachment(_ attachmentID: UUID, from itemID: VaultItem.ID) throws {
-        guard var item = allItems.first(where: { $0.id == itemID }) else { return }
-        let fileIDs = item.attachments.first { $0.id == attachmentID }?.fileIDs ?? [attachmentID]
-        item.attachments.removeAll { $0.id == attachmentID }
-        try save(item)
-        for fileID in fileIDs.reversed() { // the original last
-            storage.deleteAttachment(fileID)
-            onLocalChange?(.attachmentDeletion(fileID))
-        }
-    }
-
     /// Files on this device that no item (trash included) mentions any more, e.g. removed on another device.
     func removeOrphanAttachments() {
         guard phase == .unlocked else { return }
-        let referenced = Set(allItems.flatMap { $0.attachments.flatMap(\.fileIDs) })
+        let referenced = Set(allItems.flatMap { $0.storedAttachments.flatMap(\.fileIDs) })
         for id in storage.storedAttachmentIDs() where !referenced.contains(id) { storage.deleteAttachment(id) }
     }
 
@@ -895,7 +985,7 @@ final class VaultSession {
     enum GroupDeletion: Equatable {
         /// To another "Cofre", or to "Sem cofre" with nil.
         case moveItems(to: VaultItem.ID?)
-        /// To "Itens apagados" with the group.
+        /// To the trash with the group.
         case trashItems
     }
 
@@ -1019,6 +1109,47 @@ final class VaultSession {
         replaceDecrypted(item)
         onLocalChange?(.item(id))
         return merged
+    }
+
+    // MARK: - Where the tabs and videos were
+
+    /// Writes are grouped: a video moves all the time.
+    func updateResume(within seconds: TimeInterval = 10, _ change: (inout ResumeState) -> Void) {
+        guard phase == .unlocked else { return }
+        var new = resume
+        change(&new)
+        guard new != resume else { return }
+        resume = new
+        let deadline = Date.now.addingTimeInterval(seconds)
+        guard deadline < resumeDeadline else { return }
+        resumeDeadline = deadline
+        resumeTask?.cancel()
+        resumeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.flushResume()
+        }
+    }
+
+    /// Writes pending changes now: before locking, and when the app leaves the screen or closes.
+    func flushResume() {
+        guard resumeDeadline != .distantFuture else { return }
+        resumeTask?.cancel()
+        resumeDeadline = .distantFuture
+        guard let vault, phase == .unlocked else { return }
+        let files = Set(allItems.flatMap { $0.storedAttachments.map(\.id) })
+        resume.media = resume.media.filter { files.contains($0.key) }
+        do {
+            try storage.writeResume(vault.seal(resume))
+        } catch {
+            Log.app.error("Place in tabs and videos not saved: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Where a video of an album stopped. Near the start or the end, it is forgotten.
+    func noteMediaPosition(_ id: UUID, seconds: Double, duration: Double) {
+        guard mediaIsOpen else { return }
+        updateResume { $0.media[id] = ResumeState.Position(seconds: seconds, duration: duration) }
     }
 
     // MARK: - Watchtower
@@ -1157,8 +1288,8 @@ final class VaultSession {
             replaceDecrypted(outcome.item)
             if remote.kind == .browser { onRemoteBrowserChange?() }
             // Photos only this side still had: make sure iCloud has their files too.
-            let onServer = Set(remote.attachments.map(\.id))
-            for ref in outcome.item.attachments where !onServer.contains(ref.id) {
+            let onServer = Set(remote.storedAttachments.map(\.id))
+            for ref in outcome.item.storedAttachments where !onServer.contains(ref.id) {
                 for fileID in ref.fileIDs where storage.hasAttachment(fileID) { onLocalChange?(.attachment(fileID)) }
             }
             return outcome.needsUpload
@@ -1176,7 +1307,7 @@ final class VaultSession {
     }
 
     /// A record deleted in iCloud. A live item goes to the trash here (and back to iCloud as a trashed item), so a
-    /// deletion from another device, or from someone with access to the iCloud account, can be undone for 30
+    /// deletion from another device, or from someone with access to the iCloud account, can be undone for 60
     /// days. An item already in the trash is deleted for good (another device emptied the trash or purged it).
     func applyRemoteDeletion(id: UUID, now: Date = .now) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
@@ -1188,12 +1319,12 @@ final class VaultSession {
             return
         }
         if let item = allItems.first(where: { $0.id == id }), !item.isInTrash {
-            try moveToTrash(id: id, now: now)
+            try moveToTrash(id: id, now: now, offeringUndo: false)
             return
         }
         // Gone for good: keep a copy first (someone with the iCloud account could delete twice).
         try storage.backUpBeforeRemoteDeletion(now: now)
-        for fileID in (allItems.first(where: { $0.id == id })?.attachments ?? []).flatMap(\.fileIDs) {
+        for fileID in (allItems.first(where: { $0.id == id })?.storedAttachments ?? []).flatMap(\.fileIDs) {
             storage.setAsideAttachment(fileID, now: now)
         }
         newFile.items.removeAll { $0.id == id }

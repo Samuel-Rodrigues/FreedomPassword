@@ -12,6 +12,7 @@ struct BrowserView: View {
     @State private var showProtection = false
     @State private var showDownloads = false
     @State private var confirmClear = false
+    @State private var showClosed = false
     @State private var isFinding = false
     /// The toolbar does not shrink a field, it moves it to the "»" menu: the width is set from the space there is.
     @State private var width: CGFloat = 690
@@ -20,7 +21,7 @@ struct BrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabStrip()
+            TabStrip(showClosed: $showClosed)
             Divider()
             if !browser.favorites.isEmpty && page != nil {
                 favoritesBar
@@ -122,6 +123,7 @@ struct BrowserView: View {
                 Button("Nova aba", systemImage: "plus") { browser.newTab() }
                 Button("Nova aba privada", systemImage: "eye.slash") { browser.newTab(isPrivate: true) }
                 Button("Reabrir aba fechada") { browser.reopenTab() }.disabled(!browser.canReopenTab)
+                Button("Abas fechadas…") { showClosed = true }
                 Divider()
                 Button("Buscar na página…") { isFinding = true }.disabled(page == nil)
                 Button("Organizar favoritos…") { organizing = true }.disabled(browser.favorites.isEmpty)
@@ -206,6 +208,7 @@ struct BrowserView: View {
             },
             closeTab: browser.selectedID.map { id in { browser.close(id) } },
             reopenTab: browser.canReopenTab ? { browser.reopenTab() } : nil,
+            showClosed: { showClosed = true },
             focusAddress: { addressFocused = true },
             reload: page.map { page in { page.reload() } },
             goBack: page?.canGoBack == true ? { page?.goBack() } : nil,
@@ -229,6 +232,7 @@ struct BrowserActions {
     var newPrivateTab: () -> Void
     var closeTab: (() -> Void)?
     var reopenTab: (() -> Void)?
+    var showClosed: () -> Void
     var focusAddress: () -> Void
     var reload: (() -> Void)?
     var goBack: (() -> Void)?
@@ -244,6 +248,7 @@ extension FocusedValues {
 
 private struct TabStrip: View {
     @Environment(BrowserModel.self) private var browser
+    @Binding var showClosed: Bool
 
     var body: some View {
         HStack(spacing: Spacing.xs) {
@@ -283,6 +288,12 @@ private struct TabStrip: View {
             }
             .buttonStyle(.borderless)
             .help("Nova aba (⌘T)")
+            Button { showClosed = true } label: {
+                Label("Abas fechadas", systemImage: "clock.arrow.circlepath").labelStyle(.iconOnly).frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .help("Abas fechadas e favoritos removidos")
+            .popover(isPresented: $showClosed, arrowEdge: .bottom) { ClosedTabsPopover { showClosed = false } }
         }
         .padding(.horizontal, Spacing.sm)
         .padding(.vertical, 5)
@@ -298,6 +309,28 @@ private struct TabStrip: View {
             .frame(height: 28)
             .background(.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
             .accessibilityAddTraits(.isSelected)
+    }
+}
+
+private struct ClosedTabsPopover: View {
+    let close: () -> Void
+    @Environment(BrowserModel.self) private var browser
+    @State private var confirmForget = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Fechadas").font(.headline)
+                Spacer()
+                Button("Limpar tudo…", role: .destructive) { confirmForget = true }
+                    .disabled(browser.closedTabs.isEmpty && browser.removedFavorites.isEmpty)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.md)
+            ClosedTabsView(opened: close)
+        }
+        .frame(width: 420, height: 460)
+        .forgetClosedDialog(isPresented: $confirmForget, browser: browser)
     }
 }
 

@@ -8,7 +8,6 @@ struct ItemDetailView: View {
     let itemID: UUID
     @State private var editing: EditorRequest?
     @State private var revealed: Set<String> = []
-    @State private var pendingPasskeyDelete: PasskeyCredential?
     @State private var errorMessage: String?
 
     private var item: VaultItem? { session.item(id: itemID) }
@@ -54,16 +53,6 @@ struct ItemDetailView: View {
                     }
                 }
             }
-            .confirmationDialog("Apagar a passkey de \(pendingPasskeyDelete?.relyingPartyID ?? "")?",
-                                isPresented: Binding(get: { pendingPasskeyDelete != nil }, set: { if !$0 { pendingPasskeyDelete = nil } }),
-                                titleVisibility: .visible, presenting: pendingPasskeyDelete) { passkey in
-                Button("Apagar passkey", role: .destructive) {
-                    do { try session.deletePasskey(itemID: item.id, credentialID: passkey.credentialID) }
-                    catch { errorMessage = error.localizedDescription }
-                }
-            } message: { _ in
-                Text("Você não vai mais conseguir entrar com ela. Remova a passkey também na sua conta do site.")
-            }
             .alert("Não foi possível apagar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") {}
             } message: { Text(errorMessage ?? "") }
@@ -71,6 +60,7 @@ struct ItemDetailView: View {
                 ItemEditorView(request: request) { try session.save($0) }
             }
             .copyToast()
+            .undoToast()
         } else {
             ContentUnavailableView("Item apagado", systemImage: "trash")
         }
@@ -310,7 +300,10 @@ struct ItemDetailView: View {
                 .frame(minHeight: 52)
                 .accessibilityElement(children: .combine)
                 if !item.isInTrash {
-                    Button("Apagar passkey…", role: .destructive) { pendingPasskeyDelete = passkey }
+                    Button("Apagar passkey", role: .destructive) {
+                        do { try session.trashPasskey(itemID: item.id, credentialID: passkey.credentialID) }
+                        catch { errorMessage = error.localizedDescription }
+                    }
                         .tint(Color.fpDanger)
                 }
             }

@@ -68,7 +68,10 @@ struct MediaTests {
         session.removeOrphanAttachments()
         #expect(session.storage.hasAttachment(thumbnail)) // a preview is not an orphan
 
-        try session.deleteAttachment(ref.id, from: album.id)
+        try session.trashAttachment(ref.id, from: album.id)
+        session.removeOrphanAttachments()
+        #expect(session.storage.hasAttachment(ref.id) && session.storage.hasAttachment(thumbnail))
+        try session.deleteForGood(session.mediaTrash)
         #expect(!session.storage.hasAttachment(ref.id) && !session.storage.hasAttachment(thumbnail))
         #expect(changes.contains(.attachmentDeletion(thumbnail)))
     }

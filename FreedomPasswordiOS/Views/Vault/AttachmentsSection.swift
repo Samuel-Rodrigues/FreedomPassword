@@ -20,7 +20,6 @@ struct AttachmentsSection: View {
     @State private var working: String?
     @State private var error: String?
     @State private var preview: Preview?
-    @State private var pendingDelete: AttachmentRef?
 
     struct Preview: Identifiable {
         let ref: AttachmentRef
@@ -35,7 +34,7 @@ struct AttachmentsSection: View {
                     .tint(.primary)
                     .swipeActions {
                         if !item.isInTrash {
-                            Button("Apagar", role: .destructive) { pendingDelete = ref }.tint(Color.fpDanger)
+                            Button("Apagar", role: .destructive) { trash(ref) }.tint(Color.fpDanger)
                         }
                     }
             }
@@ -112,17 +111,6 @@ struct AttachmentsSection: View {
                 .fullScreenCover(item: section.$preview) { preview in
                     AttachmentViewer(ref: preview.ref, data: preview.data)
                 }
-                .confirmationDialog("Apagar “\(section.pendingDelete?.fileName ?? "")”?",
-                                    isPresented: Binding(get: { section.pendingDelete != nil },
-                                                         set: { if !$0 { section.pendingDelete = nil } }),
-                                    titleVisibility: .visible, presenting: section.pendingDelete) { ref in
-                    Button("Apagar anexo", role: .destructive) {
-                        do { try section.session.deleteAttachment(ref.id, from: section.item.id) }
-                        catch { section.error = error.localizedDescription }
-                    }
-                } message: { _ in
-                    Text("O arquivo sai do cofre em todos os aparelhos.")
-                }
         }
     }
 
@@ -143,6 +131,10 @@ struct AttachmentsSection: View {
     }
 
     // MARK: - Actions
+
+    private func trash(_ ref: AttachmentRef) {
+        do { try session.trashAttachment(ref.id, from: item.id) } catch { self.error = error.localizedDescription }
+    }
 
     private func open(_ ref: AttachmentRef) {
         model.confirmationGate.perform(for: item, reason: "abrir o anexo “\(ref.fileName)”") {

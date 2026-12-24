@@ -17,18 +17,15 @@ struct MainView: View {
     @AppStorage(SettingsKey.sortOrder) private var order: ItemSortOrder = .name
     @AppStorage("mediaMode") private var mediaMode: MediaMode = .albums
     @State private var editor: EditorRequest?
-    @State private var pendingDelete: VaultItem?
-    @State private var confirmEmptyTrash = false
-    @State private var pendingPasskeyDelete: (item: VaultItem, passkey: PasskeyCredential)?
+    /// Asking whether these leave the trash for good.
+    @State private var pendingDelete: [TrashEntry] = []
+    @State private var trashSelection: TrashEntry.ID?
+    @State private var showMediaTrash = false
     @State private var errorMessage: String?
 
     private var results: [VaultItem] {
-        if sidebar == .trash {
-            return ItemQuery.results(session.trashedItems, selection: .trash, search: search, order: .modified)
-                .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
-        }
-        return ItemQuery.results(session.scopedItems, selection: sidebar ?? .all, search: search, order: order,
-                                 findings: session.findings)
+        ItemQuery.results(session.scopedItems, selection: sidebar ?? .all, search: search, order: order,
+                          findings: session.findings)
     }
 
     /// Mídias chosen but closed: the master password screen takes the place of the list and the detail.
@@ -38,7 +35,13 @@ struct MainView: View {
     private var showsGallery: Bool { sidebar == .kind(.mediaAlbum) && mediaMode == .gallery }
     /// Nothing is selected while the gallery hides the list, so menu commands cannot reach an album out of sight.
     private var selectedID: VaultItem.ID? { !showsGallery && !mediaLocked && !showsBrowser && selection.count == 1 ? selection.first : nil }
-    private var selectedItem: VaultItem? { session.item(id: selectedID) }
+    private var trashedEntry: TrashEntry? {
+        trashSelection.flatMap { id in session.vaultTrash.first { $0.id == id } }
+    }
+    private var selectedItem: VaultItem? {
+        guard sidebar == .trash else { return session.item(id: selectedID) }
+        return trashedEntry.flatMap { $0.content == .item && !$0.item.isVaultGroup ? $0.item : nil }
+    }
 
     private func select(_ id: VaultItem.ID?) {
         selection = id.map { [$0] } ?? []
@@ -60,7 +63,7 @@ struct MainView: View {
                     if mediaLocked {
                         MediaLockView().navigationTitle("Mídias")
                     } else {
-                        MediaGalleryView(search: search)
+                        MediaGalleryView(search: search).undoToast(inMedia: true)
                     }
                 }
             } else {
@@ -73,6 +76,10 @@ struct MainView: View {
                 ToolbarItem {
                     Button { session.closeMedia() } label: { Label("Trancar Mídias", systemImage: "lock") }
                         .help("Trancar as Mídias: abrir de novo pede a senha mestra")
+                }
+                ToolbarItem {
+                    Button { showMediaTrash = true } label: { Label("Lixeira de Mídias", systemImage: "trash") }
+                        .help("Fotos, vídeos e álbuns apagados")
                 }
                 ToolbarItem {
                     Picker("Ver como", selection: $mediaMode) {
@@ -107,43 +114,19 @@ struct MainView: View {
             }
         }
         .confirmationDialog(
-            "Apagar “\(pendingDelete?.title ?? "")” de vez?",
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            pendingDelete.count == 1 ? "Apagar “\(pendingDelete[0].title)” de vez?" : "Esvaziar a lixeira?",
+            isPresented: Binding(get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } }),
             titleVisibility: .visible,
-            presenting: pendingDelete
-        ) { item in
-            Button("Apagar de vez", role: .destructive) { deletePermanently(item) }
+            presenting: pendingDelete.isEmpty ? nil : pendingDelete
+        ) { entries in
+            Button(entries.count == 1 ? "Apagar de vez" : "Apagar \(entries.count) itens de vez", role: .destructive) {
+                perform { try session.deleteForGood(entries) }
+            }
             Button("Cancelar", role: .cancel) {}
         } message: { _ in
-            Text("O item sai do cofre em todos os aparelhos e não pode ser restaurado. Os backups anteriores ainda o têm.")
+            Text("Sai do cofre em todos os aparelhos e não dá para recuperar. Os backups anteriores ainda têm uma cópia.")
         }
-        .confirmationDialog(
-            "Apagar a passkey de \(pendingPasskeyDelete?.passkey.relyingPartyID ?? "")?",
-            isPresented: Binding(get: { pendingPasskeyDelete != nil }, set: { if !$0 { pendingPasskeyDelete = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Apagar passkey", role: .destructive) {
-                if let pending = pendingPasskeyDelete {
-                    perform { try session.deletePasskey(itemID: pending.item.id, credentialID: pending.passkey.credentialID) }
-                }
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Você não vai mais conseguir entrar com ela. Remova a passkey também na sua conta do site.")
-        }
-        .confirmationDialog(
-            "Esvaziar Itens apagados?",
-            isPresented: $confirmEmptyTrash,
-            titleVisibility: .visible
-        ) {
-            Button("Apagar \(session.trashedItems.count) \(session.trashedItems.count == 1 ? "item" : "itens") de vez", role: .destructive) {
-                perform { try session.emptyTrash() }
-                select(nil)
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Os itens saem do cofre em todos os aparelhos e não podem ser restaurados.")
-        }
+        .sheet(isPresented: $showMediaTrash) { MediaTrashSheet() }
         .alert("Não foi possível salvar", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK") {}
         } message: {
@@ -184,24 +167,26 @@ struct MainView: View {
         NavigationSplitView {
             sidebarColumn
         } content: {
-            ItemListView(
-                items: results,
-                selection: $selection,
-                sidebar: sidebar ?? .all,
-                search: search,
-                order: $order,
-                handler: handler,
-                findings: session.findings
-            )
+            Group {
+                if sidebar == .trash {
+                    VaultTrashList(search: search, selection: $trashSelection, restore: restore, delete: { pendingDelete = $0 })
+                } else {
+                    ItemListView(
+                        items: results,
+                        selection: $selection,
+                        sidebar: sidebar ?? .all,
+                        search: search,
+                        order: $order,
+                        handler: handler,
+                        findings: session.findings
+                    )
+                }
+            }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
             Group {
-                if let item = selectedItem, item.isInTrash {
-                    VStack(spacing: 0) {
-                        TrashedItemBanner(item: item, handler: handler)
-                        Divider()
-                        ItemDetailView(item: item, handler: handler)
-                    }
+                if sidebar == .trash {
+                    VaultTrashDetail(entry: trashedEntry, handler: handler, restore: restore, delete: { pendingDelete = $0 })
                 } else if let item = selectedItem {
                     ItemDetailView(item: item, handler: handler)
                 } else if selection.count > 1 {
@@ -214,6 +199,7 @@ struct MainView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { CopyFeedbackStrip() }
+            .undoToast(inMedia: sidebar == .kind(.mediaAlbum))
             // Without a minimum, a 900 pt window gives the list its maximum and squeezes the detail.
             .navigationSplitViewColumnWidth(min: 420, ideal: 590)
         }
@@ -235,14 +221,14 @@ struct MainView: View {
             },
             delete: { item in
                 if item.isInTrash {
-                    pendingDelete = item
+                    if let trashedEntry { pendingDelete = [trashedEntry] }
                 } else {
                     moveToTrash(item)
                 }
             },
-            restore: { item in perform { try session.restore(id: item.id) } },
-            emptyTrash: { confirmEmptyTrash = true },
-            deletePasskey: { item, passkey in pendingPasskeyDelete = (item, passkey) },
+            deletePasskey: { item, passkey in
+                perform { try session.trashPasskey(itemID: item.id, credentialID: passkey.credentialID) }
+            },
             toggleFavorite: { item in perform { try session.toggleFavorite(id: item.id) } },
             copyPassword: { item in
                 if case .login(let login) = item.content, !login.password.isEmpty {
@@ -302,13 +288,10 @@ struct MainView: View {
         clipboard.copy(value, message: message, isSecret: isSecret, clearAfter: seconds)
     }
 
+    private func restore(_ entry: TrashEntry) { perform { try session.restore(entry) } }
+
     private func moveToTrash(_ item: VaultItem) {
         perform { try session.moveToTrash(id: item.id) }
-        selection.remove(item.id)
-    }
-
-    private func deletePermanently(_ item: VaultItem) {
-        perform { try session.deletePermanently(id: item.id) }
         selection.remove(item.id)
     }
 
@@ -326,7 +309,6 @@ struct MainView: View {
         case .edit(let item) where item.kind == .mediaAlbum: editor = nil
         default: break
         }
-        if pendingDelete?.kind == .mediaAlbum { pendingDelete = nil }
         dropHiddenSelection()
     }
 
@@ -345,9 +327,7 @@ struct ItemHandler {
     var edit: (VaultItem) -> Void
     /// Live item: to the trash. Trashed item: asks, then deletes for good.
     var delete: (VaultItem) -> Void
-    var restore: (VaultItem) -> Void
-    var emptyTrash: () -> Void
-    /// Asks, then removes one passkey from a login.
+    /// Sends one passkey of a login to the trash.
     var deletePasskey: (VaultItem, PasskeyCredential) -> Void
     var toggleFavorite: (VaultItem) -> Void
     var copyPassword: (VaultItem) -> Void
@@ -381,43 +361,5 @@ private struct SearchModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.searchable(text: $text, isPresented: $isFocused, placement: .sidebar, prompt: "Buscar")
             .opensLockedMenus(from: $text, isPresented: $isFocused)
-    }
-}
-
-/// On top of a trashed item's detail: when it was deleted, when it leaves, restore or delete now.
-private struct TrashedItemBanner: View {
-    let item: VaultItem
-    let handler: ItemHandler
-
-    var body: some View {
-        HStack(spacing: Spacing.md) {
-            Image(systemName: "trash")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Em Itens apagados").font(.headline)
-                Text(Self.detail(item)).font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("Apagar de vez…", role: .destructive) { handler.delete(item) }
-            Button("Restaurar") { handler.restore(item) }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.fpAccent)
-        }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.vertical, Spacing.md)
-        .background(.bar)
-    }
-
-    static func detail(_ item: VaultItem) -> String {
-        let deleted = item.deletedAt.map { "Apagado em \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Apagado"
-        guard let days = Trash.daysLeft(for: item) else { return deleted }
-        let left = switch days {
-        case 0: "sai do cofre hoje"
-        case 1: "sai do cofre amanhã"
-        default: "sai do cofre em \(days) dias"
-        }
-        return "\(deleted) · \(left)"
     }
 }

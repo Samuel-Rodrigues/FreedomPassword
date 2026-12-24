@@ -102,6 +102,7 @@ final class AppModel {
             browser.flush()
             session.closeMedia()
             session.hideMenus()
+            session.flushResume()
             sendBeforeSuspension()
         case .active:
             if let leftAt, session.isUnlocked {
@@ -114,6 +115,10 @@ final class AppModel {
                 lastActivationSync = .now
                 Task { await cloudSync.syncNow() }
             }
+        case .inactive:
+            // The app switcher: closing the app from there may give no other notice.
+            browser.rememberPlaces()
+            session.flushResume()
         default:
             break
         }

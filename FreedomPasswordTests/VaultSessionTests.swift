@@ -124,7 +124,7 @@ struct VaultSessionTests {
 
         try session.moveToTrash(id: item.id)
         #expect(session.items.isEmpty)
-        #expect(session.trashedItems.map(\.id) == [item.id])
+        #expect(session.vaultTrash.map(\.item.id) == [item.id])
     }
 
     @Test func savingWhileLockedFails() async throws {

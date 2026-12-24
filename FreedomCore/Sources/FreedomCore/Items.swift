@@ -34,6 +34,8 @@ public struct LoginItem: Codable, Sendable, Equatable {
     public var passwordHistory: [PasswordHistoryEntry]
     /// Passkeys for this site (0.8+). Each holds its private key: like the password, it never leaves the vault.
     public var passkeys: [PasskeyCredential]
+    /// Deleted passkeys, until they leave the trash (0.16).
+    public var trashedPasskeys: [TrashedPasskey] = []
 
     public init(
         title: String,
@@ -56,7 +58,7 @@ public struct LoginItem: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case title, username, password, urls, notes, oneTimePassword, passwordHistory, passkeys
+        case title, username, password, urls, notes, oneTimePassword, passwordHistory, passkeys, trashedPasskeys
     }
 
     /// Fields added after stage 2 are optional, so vaults written by older versions still open.
@@ -70,6 +72,7 @@ public struct LoginItem: Codable, Sendable, Equatable {
         oneTimePassword = try container.decodeIfPresent(String.self, forKey: .oneTimePassword) ?? ""
         passwordHistory = try container.decodeIfPresent([PasswordHistoryEntry].self, forKey: .passwordHistory) ?? []
         passkeys = try container.decodeIfPresent([PasskeyCredential].self, forKey: .passkeys) ?? []
+        trashedPasskeys = try container.decodeIfPresent([TrashedPasskey].self, forKey: .trashedPasskeys) ?? []
     }
 
     /// Only writes `passkeys` when there are some, so items without them look exactly as before 0.8.
@@ -83,6 +86,7 @@ public struct LoginItem: Codable, Sendable, Equatable {
         try container.encode(oneTimePassword, forKey: .oneTimePassword)
         try container.encode(passwordHistory, forKey: .passwordHistory)
         if !passkeys.isEmpty { try container.encode(passkeys, forKey: .passkeys) }
+        if !trashedPasskeys.isEmpty { try container.encode(trashedPasskeys, forKey: .trashedPasskeys) }
     }
 
     /// The same login after the user saved `newer`: if the password changed, the old one goes to the history.
@@ -266,10 +270,12 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var isFavorite: Bool
     /// Sensitive item: showing, copying or editing its secrets asks for Touch ID (or the Mac password) first.
     public var requiresConfirmation: Bool
-    /// When the item went to the trash ("Itens apagados"); nil for a live item. See `Trash`.
+    /// When the item went to the trash ("Lixeira"); nil for a live item. See `Trash`.
     public var deletedAt: Date?
     /// Files attached to the item (0.9). Only their description lives here; the encrypted files are stored apart.
     public var attachments: [AttachmentRef]
+    /// Files deleted from the item, until they leave the trash (0.16). See `storedAttachments`.
+    public var trashedAttachments: [TrashedAttachment] = []
     /// The "Cofre" this item belongs to (0.10); nil = "Sem cofre". Always nil for a `vaultGroup` itself.
     public var groupID: UUID?
     public var content: ItemContent
@@ -299,7 +305,7 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var isSingleton: Bool { kind == .browser || kind == .menuLock }
 
     private enum CodingKeys: String, CodingKey {
-        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, groupID, content
+        case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, trashedAttachments, groupID, content
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -311,12 +317,13 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         try container.encode(requiresConfirmation, forKey: .requiresConfirmation)
         try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
         if !attachments.isEmpty { try container.encode(attachments, forKey: .attachments) }
+        if !trashedAttachments.isEmpty { try container.encode(trashedAttachments, forKey: .trashedAttachments) }
         try container.encodeIfPresent(groupID, forKey: .groupID)
         try container.encode(content, forKey: .content)
     }
 
-    /// `requiresConfirmation` came in 0.4.1, `deletedAt` in 0.6, `attachments` in 0.9, `groupID` in 0.10: older items
-    /// decode without them.
+    /// `requiresConfirmation` came in 0.4.1, `deletedAt` in 0.6, `attachments` in 0.9, `groupID` in 0.10,
+    /// `trashedAttachments` in 0.16: older items decode without them.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -326,6 +333,7 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         requiresConfirmation = try container.decodeIfPresent(Bool.self, forKey: .requiresConfirmation) ?? false
         deletedAt = try container.decodeIfPresent(Date.self, forKey: .deletedAt)
         attachments = try container.decodeIfPresent([AttachmentRef].self, forKey: .attachments) ?? []
+        trashedAttachments = try container.decodeIfPresent([TrashedAttachment].self, forKey: .trashedAttachments) ?? []
         groupID = try container.decodeIfPresent(UUID.self, forKey: .groupID)
         content = try container.decode(ItemContent.self, forKey: .content)
     }

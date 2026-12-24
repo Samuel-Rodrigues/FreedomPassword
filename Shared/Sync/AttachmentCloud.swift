@@ -40,7 +40,7 @@ final class AttachmentCloud {
         stateURL = directory.appending(path: "anexos-\(CloudEnvironment.current.rawValue).json")
         state = (try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateURL))) ?? State()
         // Files added while sync was off, or never confirmed: send them now.
-        let referenced = Set(session.allItems.flatMap { $0.attachments.flatMap(\.fileIDs) })
+        let referenced = Set(session.allItems.flatMap { $0.storedAttachments.flatMap(\.fileIDs) })
         for id in referenced where !state.uploaded.contains(id) && session.storage.hasAttachment(id) {
             state.toUpload.insert(id)
         }

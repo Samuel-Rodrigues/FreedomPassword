@@ -23,12 +23,15 @@ public struct BrowserEntry: Codable, Sendable, Equatable, Identifiable {
         self.changedAt = changedAt
         self.removedAt = nil
     }
+
+    /// Marks a change that has to win over the known version, even one from a device whose clock runs ahead.
+    mutating func touch(_ now: Date) { changedAt = max(now, changedAt.addingTimeInterval(0.001)) }
 }
 
 /// Open tabs and favorites, stored as one encrypted item of the vault. Private tabs are never here.
 public struct BrowserState: Codable, Sendable, Equatable {
-    /// Marks of removed entries are dropped after this long.
-    public static let removalRetention: TimeInterval = 30 * 24 * 60 * 60
+    /// Removed entries, address and title included, are dropped after this long.
+    public static let removalRetention: TimeInterval = 60 * 24 * 60 * 60
 
     public var tabs: [BrowserEntry]
     public var favorites: [BrowserEntry]
@@ -79,12 +82,65 @@ public struct BrowserState: Codable, Sendable, Equatable {
         return (entry.url, entry.title, entry.device, entry.order) > (known.url, known.title, known.device, known.order)
     }
 
-    /// Without the marks that are old enough to forget.
-    public func pruned(now: Date = .now) -> BrowserState {
-        func keep(_ entry: BrowserEntry) -> Bool {
-            entry.removedAt.map { now.timeIntervalSince($0) < Self.removalRetention } ?? true
+    // MARK: Closed tabs and removed favorites
+
+    /// Closed tabs that can be opened again, last closed first. An erased one is only a mark, without its address.
+    public func closedTabs(now: Date = .now) -> [BrowserEntry] { Self.removed(tabs, now: now) }
+
+    /// Removed favorites that can come back, last removed first: once per address, and not if it is a favorite again.
+    public func removedFavorites(now: Date = .now) -> [BrowserEntry] {
+        var seen = Set(liveFavorites.map(\.url))
+        return Self.removed(favorites, now: now).filter { seen.insert($0.url).inserted }
+    }
+
+    private static func removed(_ entries: [BrowserEntry], now: Date) -> [BrowserEntry] {
+        entries.filter { entry in
+            guard let removedAt = entry.removedAt, !entry.url.isEmpty else { return false }
+            return now.timeIntervalSince(removedAt) < removalRetention
+        }.sorted { ($0.removedAt ?? .distantPast, $0.id.uuidString) > ($1.removedAt ?? .distantPast, $1.id.uuidString) }
+    }
+
+    /// Opens a closed tab or brings back a favorite, at the end of its list.
+    public mutating func bringBack(_ id: UUID, in list: WritableKeyPath<BrowserState, [BrowserEntry]>, now: Date = .now) {
+        guard let index = self[keyPath: list].firstIndex(where: { $0.id == id && $0.removedAt != nil && !$0.url.isEmpty }) else { return }
+        let last = Self.live(self[keyPath: list]).last?.order
+        self[keyPath: list][index].removedAt = nil
+        self[keyPath: list][index].order = (last ?? 0) + 1
+        self[keyPath: list][index].touch(now)
+    }
+
+    /// Forgets the address and title of removed entries, on every device. The mark stays, so a device that still has the
+    /// entry does not bring it back.
+    public mutating func erase(_ ids: Set<UUID>, in list: WritableKeyPath<BrowserState, [BrowserEntry]>, now: Date = .now) {
+        for index in self[keyPath: list].indices
+        where ids.contains(self[keyPath: list][index].id) && self[keyPath: list][index].removedAt != nil
+            && !self[keyPath: list][index].url.isEmpty {
+            self[keyPath: list][index].url = ""
+            self[keyPath: list][index].title = ""
+            self[keyPath: list][index].touch(now)
         }
-        return BrowserState(tabs: tabs.filter(keep), favorites: favorites.filter(keep))
+    }
+
+    /// iCloud takes records up to 1 MB, and this one item holds every closed tab: beyond this the oldest are forgotten
+    /// early (thousands of tabs).
+    static let maximumHistoryBytes = 300_000
+    static let maximumMarks = 2_000
+
+    /// Without what is old enough, or too much, to keep.
+    public func pruned(now: Date = .now) -> BrowserState {
+        func prune(_ entries: [BrowserEntry]) -> [BrowserEntry] {
+            var bytes = 0
+            var kept: [UUID: BrowserEntry] = [:]
+            let marks = entries.filter { $0.removedAt.map { now.timeIntervalSince($0) < Self.removalRetention } ?? false }
+                .sorted { ($0.removedAt ?? .distantPast, $0.id.uuidString) > ($1.removedAt ?? .distantPast, $1.id.uuidString) }
+            for var entry in marks.prefix(Self.maximumMarks) {
+                bytes += entry.url.utf8.count + entry.title.utf8.count
+                if bytes > Self.maximumHistoryBytes { (entry.url, entry.title) = ("", "") }
+                kept[entry.id] = entry
+            }
+            return entries.compactMap { $0.removedAt == nil ? $0 : kept[$0.id] }
+        }
+        return BrowserState(tabs: prune(tabs), favorites: prune(favorites))
     }
 
     /// The ID of a vault's browser item. Derived from the vault, so two devices that open the browser for the first
