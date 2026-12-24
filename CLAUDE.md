@@ -329,7 +329,7 @@ scripts/instalar.sh --abrir
   cada linha e nada abre. No `AttachmentsSection` do iPhone eles ficam no cabeçalho da seção.
 - `ItemDraft(kind: .document)` já começa com `requiresConfirmation`. Demo: `-debugShowDocuments YES`, `-debugNewDocument YES`.
 
-## Navegador (0.14, em andamento)
+## Navegador (0.14)
 - Etapas em `docs/PLANO.md`, telas em DESIGN §22. Código em **`BrowserShared/`** (pasta só dos dois apps, fora das extensões).
 - **Modelo:** `FreedomCore/Browser.swift`. Abas e favoritos são **um item só** do cofre (`ItemKind.browser`), com ID derivado
   do cofre; `BrowserState.merged` junta entrada por entrada e as removidas viram marcas por 30 dias. O item é interno
@@ -344,6 +344,10 @@ scripts/instalar.sh --abrir
 - **Sync das abas:** vai como qualquer item (`CloudSync`). `keepUnsent` guarda no `SyncStateFile` o que falta enviar ao bloquear ou
   sair (o motor avisa o estado tarde demais e a mudança se perdia); no iPhone, `sendBeforeSuspension` pede tempo ao sistema
   para enviar; com o navegador na tela, `refresh` busca a cada 60 s (push nem sempre chega). Teste real: `tabsThroughICloud`.
+- **Preencher** (`PageLogins`, tela em `SiteLoginsView`): script num `WKContentWorld` próprio, só no quadro principal. O site é o
+  do **documento** (`location.hostname`), nunca `webView.url`, que já traz o próximo endereço durante o carregamento; é
+  conferido antes do Touch ID e de novo no mesmo passo que escreve. Segredos entram só como argumentos, nunca no texto do
+  script nem em log. Regras de campo iguais às de `ChromeExtension/content.js`: mudou lá, mude aqui.
 - Todo diálogo de página precisa ser respondido (`BrowserPage.tearDown` responde os pendentes): o WebKit derruba o app se não.
 - Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
   para a frente antes da captura.

@@ -4,6 +4,8 @@ import SwiftUI
 /// The "Navegador" on the Mac: address in the toolbar, then tabs, favorites and the page (docs/DESIGN.md §22.3).
 struct BrowserView: View {
     @Environment(BrowserModel.self) private var browser
+    @Environment(VaultSession.self) private var session
+    @State private var showLogins = false
     @State private var address = ""
     @FocusState private var addressFocused: Bool
     @State private var organizing = false
@@ -38,6 +40,7 @@ struct BrowserView: View {
         .navigationTitle("Navegador")
         .modifier(HiddenToolbarTitle())
         .toolbar { toolbar }
+        .overlay(alignment: .bottom) { CopyFeedbackStrip() }
         .refreshesTabsWhileVisible()
         .sheet(isPresented: $organizing) { FavoritesOrganizer() }
         .clearWebsiteDataDialog(isPresented: $confirmClear, browser: browser)
@@ -45,6 +48,7 @@ struct BrowserView: View {
         .onChange(of: browser.selectedID, initial: true) { _, selected in
             showAddress()
             isFinding = false
+            showLogins = false
             addressFocused = selected == nil
         }
         .onChange(of: page?.url) { _, _ in if !addressFocused { showAddress() } }
@@ -76,6 +80,20 @@ struct BrowserView: View {
         ToolbarItem(placement: .principal) { addressField }
         ToolbarItemGroup(placement: .primaryAction) {
             if let page {
+                let count = PageLogins.logins(for: page.url, in: session).count
+                Button { showLogins = true } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: count > 0 && !page.fields.isEmpty ? "key.fill" : "key")
+                        if count > 0 { Text("\(count)").monospacedDigit() }
+                    }
+                    .foregroundStyle(count > 0 && !page.fields.isEmpty ? AnyShapeStyle(Color.fpAccentText) : AnyShapeStyle(.primary))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(count == 0 ? "Logins deste site: nenhum" : "Logins deste site: \(count)")
+                }
+                .help("Logins deste site (⌘\\)")
+                .popover(isPresented: $showLogins, arrowEdge: .bottom) {
+                    SiteLoginsView(page: page) { showLogins = false }.padding(Spacing.lg).frame(width: 380).frame(maxHeight: 360)
+                }
                 Button { showProtection = true } label: {
                     let count = page.blockedTrackers.count
                     HStack(spacing: 3) {
@@ -136,7 +154,7 @@ struct BrowserView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .frame(width: min(720, max(180, width - 410)))
+        .frame(width: min(720, max(180, width - 460)))
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
             if addressFocused { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.fpAccentText, lineWidth: 2) }
@@ -191,7 +209,8 @@ struct BrowserView: View {
             goBack: page?.canGoBack == true ? { page?.goBack() } : nil,
             goForward: page?.canGoForward == true ? { page?.goForward() } : nil,
             toggleFavorite: page.map { page in { browser.toggleFavorite(page) } },
-            find: page.map { _ in { isFinding = true } })
+            find: page.map { _ in { isFinding = true } },
+            showLogins: page.map { _ in { showLogins = true } })
     }
 }
 
@@ -214,6 +233,7 @@ struct BrowserActions {
     var goForward: (() -> Void)?
     var toggleFavorite: (() -> Void)?
     var find: (() -> Void)?
+    var showLogins: (() -> Void)?
 }
 
 extension FocusedValues {

@@ -53,6 +53,10 @@ enum DemoVault {
         try session.save(VaultItem(content: .login(LoginItem(
             title: "E-mail da empresa", username: "ana@empresa.example", password: "Tq7!mZ2#rLx9@wPe",
             urls: ["https://mail.empresa.example"]))), now: now.addingTimeInterval(-7_200))
+        // A public practice site for logins (its user and password are written on the page), to try the browser's filling.
+        try session.save(VaultItem(content: .login(LoginItem(
+            title: "Site de treino", username: "tomsmith", password: "SuperSecretPassword!",
+            urls: ["https://the-internet.herokuapp.com/login"], oneTimePassword: "JBSWY3DPEHPK3PXP"))), now: now.addingTimeInterval(-600_000))
         let personal = try session.createGroup(name: "Pessoal", color: "blue", symbol: "person")
         let work = try session.createGroup(name: "Trabalho", color: "orange", symbol: "briefcase")
         let byTitle = Dictionary(session.items.map { ($0.title, $0.id) }, uniquingKeysWith: { first, _ in first })

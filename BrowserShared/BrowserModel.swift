@@ -353,6 +353,7 @@ final class BrowserModel {
         configuration.allowsInlineMediaPlayback = true
         #endif
         TrackerReporter.install(in: configuration.userContentController, model: self)
+        PageLogins.install(in: configuration.userContentController, model: self)
         return configuration
     }
 
@@ -461,7 +462,7 @@ final class BrowserModel {
 /// Counts trackers. WebKit blocks them without telling the app, so a small script (in a world of its own, out of the
 /// page's reach) reports scripts, images and frames from the list that failed to load. It is a minimum, not a total.
 private final class TrackerReporter: NSObject, WKScriptMessageHandler {
-    private static let world = WKContentWorld.world(name: "FreedomPassword")
+    private static let world = PageLogins.world
     private static let name = "tracker"
     private weak var model: BrowserModel?
 

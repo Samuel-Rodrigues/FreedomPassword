@@ -5,6 +5,10 @@ import WebKit
 /// The "Navegador" tab: the page, with address and buttons at the bottom (docs/DESIGN.md §22.3).
 struct BrowserView: View {
     @Environment(BrowserModel.self) private var browser
+    @Environment(VaultSession.self) private var session
+    @State private var showLogins = false
+    /// Page (tab, site and fields) whose login card was used or closed.
+    @State private var hiddenCard: String?
     @State private var address = ""
     @FocusState private var addressFocused: Bool
     @State private var showTabs = false
@@ -34,6 +38,7 @@ struct BrowserView: View {
                 BrowserStartView(organizing: $organizing) { showTabs = true }
                     .scrollDismissesKeyboard(.interactively)
             }
+            if let page { loginCard(page) }
             Divider()
             bottomBar
         }
@@ -57,7 +62,27 @@ struct BrowserView: View {
                     .presentationDragIndicator(.visible)
             }
         }
+        .sheet(isPresented: $showLogins) {
+            if let page {
+                SiteLoginsView(page: page) { showLogins = false }
+                    .padding(Spacing.xl)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+        }
         .clearWebsiteDataDialog(isPresented: $confirmClear, browser: browser)
+    }
+
+    /// "Login deste site": shows up when the page has a field for it, above the address.
+    @ViewBuilder
+    private func loginCard(_ page: BrowserPage) -> some View {
+        let logins = page.fields.isEmpty || addressFocused ? [] : PageLogins.logins(for: page.url, in: session)
+            .filter { page.fields.login || PageLogins.totp(of: $0) != nil }
+        let key = "\(page.id) \(page.url?.host() ?? "") \(page.fields.login) \(page.fields.code)"
+        if let first = logins.first, hiddenCard != key {
+            LoginCard(first: first, count: logins.count, page: page, showAll: { showLogins = true }, close: { hiddenCard = key })
+        }
     }
 
     private var bottomBar: some View {
@@ -176,6 +201,7 @@ struct BrowserView: View {
                 Section {
                     let count = page.blockedTrackers.count
                     Button(count > 0 ? "Proteção deste site (\(count))" : "Proteção deste site", systemImage: "checkmark.shield") { showProtection = true }
+                    Button("Logins deste site", systemImage: "key") { showLogins = true }
                     Button("Buscar na página", systemImage: "magnifyingglass") {
                         page.webView.findInteraction?.presentFindNavigator(showingReplace: false)
                     }
@@ -190,6 +216,36 @@ struct BrowserView: View {
         } label: {
             Label("Mais opções", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
         }
+    }
+}
+
+private struct LoginCard: View {
+    let first: VaultItem
+    let count: Int
+    let page: BrowserPage
+    let showAll: () -> Void
+    let close: () -> Void
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            HStack {
+                Text(count == 1 ? "Login deste site" : "\(count) logins deste site").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                if count > 1 { Button("Ver todos", action: showAll).font(.footnote).frame(minHeight: 32) }
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 44, height: 32)
+                }
+                .accessibilityLabel("Fechar")
+            }
+            SiteLoginRow(item: first, page: page, done: close, error: $error)
+            if let error { InlineError(message: error) }
+        }
+        .padding(.leading, Spacing.lg)
+        .padding(.trailing, Spacing.sm)
+        .padding(.vertical, Spacing.sm)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 

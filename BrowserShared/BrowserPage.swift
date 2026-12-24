@@ -37,6 +37,8 @@ final class BrowserPage: NSObject {
     private(set) var canGoForward = false
     private(set) var isSecure = false
     private(set) var blockedTrackers: Set<String> = []
+    /// Login or code fields on the page (reported by `PageLogins`).
+    private(set) var fields = PageLogins.Fields()
     private(set) var failure: Failure?
     private(set) var prompt: Prompt?
     /// The page asked many times: offer to stop it.
@@ -140,6 +142,7 @@ final class BrowserPage: NSObject {
         webView.goForward()
     }
 
+    func fieldsChanged(_ new: PageLogins.Fields) { fields = new }
     func trackerBlocked(_ domain: String) { blockedTrackers.insert(domain) }
 
     /// Puts the blocker on or off for the site about to load.
@@ -301,6 +304,7 @@ extension BrowserPage: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         blockedTrackers = []
+        fields = PageLogins.Fields()
         promptCount = 0
         isSilenced = false
         if let url = webView.url { self.url = url }

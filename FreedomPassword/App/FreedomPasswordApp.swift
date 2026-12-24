@@ -131,6 +131,8 @@ struct AppCommands: Commands {
             Button("Voltar") { browser?.goBack?() }.keyboardShortcut("[").disabled(browser?.goBack == nil)
             Button("Avançar") { browser?.goForward?() }.keyboardShortcut("]").disabled(browser?.goForward == nil)
             Divider()
+            Button("Logins deste site") { browser?.showLogins?() }
+                .keyboardShortcut("\\").disabled(browser?.showLogins == nil)
             Button("Adicionar ou remover favorito") { browser?.toggleFavorite?() }
                 .keyboardShortcut("d").disabled(browser?.toggleFavorite == nil)
         }

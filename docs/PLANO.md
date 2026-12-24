@@ -124,14 +124,16 @@ Ao fim de **cada** etapa: build sem warnings, testes passando, commit, resumo, e
 - O app só devolve credenciais do domínio exato da aba ativa e pede Touch ID se o cofre estiver bloqueado.
 - Instalação "sem empacotar" para uso próprio. Chrome Web Store fica opcional (US$ 5).
 
-### Navegador (0.14) — em andamento
+### Navegador (0.14) — código pronto, falta publicar
 Desenho em DESIGN.md §22. Cada parte espera o OK do usuário.
 1. ✔ Telas do Mac e do iPhone (aprovadas em 23/12/2026).
 2. ✔ Navegador básico: abas, favoritos, proteções. A página de login do Google abre; falta entrar com uma conta real (o
    Google pode recusar navegadores embutidos depois do e-mail).
 3. ✔ Favoritos e abas sincronizados (lista única). Provado com o iCloud real (desenvolvimento) entre duas sessões no Mac;
    falta o teste do usuário com o Mac e o iPhone de verdade, depois de instalar a 0.14 nos dois.
-4. Preencher senhas e códigos 2FA.
+4. ✔ Preencher senhas e códigos 2FA, só no site do login e só com um toque.
+
+Ficou de fora: oferecer para salvar um login digitado (a extensão do Chrome já faz), formulários dentro de `iframe`, passkeys.
 
 ### Futuro (opcional)
 Passkeys, anexos, cofres compartilhados (família), importação de CSV do 1Password/Chrome,
