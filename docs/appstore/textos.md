@@ -24,7 +24,7 @@ PREENCHIMENTO AUTOMÁTICO
 Ative o Freedom Password em Ajustes › Geral › Preenchimento Automático e Senhas e preencha logins e códigos 2FA no Safari e em apps com o Face ID. As sugestões acima do teclado mostram só o site e o usuário; a senha só sai do cofre depois da sua confirmação.
 
 NAVEGADOR
-Abra sites dentro do app, com abas, abas privadas e favoritos. Suas abas e favoritos vão criptografados para o seu iCloud e aparecem também no Mac. O app mostra os logins do site aberto e preenche com um toque, só no site daquele login. Rastreadores conhecidos são bloqueados e só abrem conexões seguras (HTTPS).
+Abra sites dentro do app, com abas, abas privadas e favoritos. Suas abas e favoritos vão criptografados para o seu iCloud e aparecem também no Mac. O app mostra os logins do site aberto e preenche com um toque, só no site daquele login. Rastreadores conhecidos são bloqueados e só abrem conexões seguras (HTTPS). Para entrar no Navegador, o app pede a senha mestra mesmo com o cofre aberto.
 
 PASSKEYS
 Crie e use passkeys nos sites que oferecem. Elas ficam dentro do login, criptografadas, e sincronizam com o seu Mac.
@@ -64,12 +64,10 @@ Código aberto: você pode conferir como tudo funciona.
 
 Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
 
-## Novidades desta versão (0.14.0)
-• Navegador: abra sites dentro do app, com abas, abas privadas e favoritos.
-• Suas abas e favoritos vão criptografados para o seu iCloud e aparecem no iPhone e no Mac.
-• O app mostra os logins do site aberto e preenche senhas e códigos 2FA com um toque, só no site certo.
-• Rastreadores conhecidos são bloqueados e só abrem conexões seguras.
-• O gerador de senhas agora fica no botão + do Cofre.
+## Novidades desta versão (0.14.1)
+• O Navegador agora pede a senha mestra para abrir, mesmo com o cofre aberto, como as Mídias.
+• Ele tranca de novo depois de 5 minutos sem uso, ao sair do app ou no botão "Trancar Navegador".
+• As páginas abertas esperam 10 minutos e voltam como estavam depois da senha.
 
 ## URLs
 - Suporte: https://github.com/Samuel-Rodrigues/FreedomPassword/issues
@@ -104,7 +102,8 @@ Secret Key and offers an Emergency Kit PDF, then opens the empty vault. Add item
 - Navegador (browser tab) is a general web browser built on WKWebView. It opens only HTTPS pages. Tabs and favorites are
   encrypted in the vault and synced through the user's own iCloud; private tabs are never saved. The developer receives no
   browsing data. Logins are offered only on the site they belong to and are filled only after the user taps "Preencher".
-- Mídias (photo albums) asks for the same master password again, by design, even while the vault is open.
+- Mídias (photo albums) and, new in this version, Navegador ask for the same master password again, by design, even while
+  the vault is open. Navegador locks again after 5 minutes without use and whenever the app leaves the screen.
 - Camera: QR codes, document scanning and photos, only when the user taps those options. Everything is stored encrypted.
 - The app uses only Apple's built-in cryptography (CryptoKit, CommonCrypto).
 - The UI is in Brazilian Portuguese.
