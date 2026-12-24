@@ -9,6 +9,7 @@ final class AppModel {
     let session: VaultSession
     let clipboard: ClipboardManager
     let cloudSync: CloudSync
+    let browser: BrowserModel
     @ObservationIgnored private var autoLock: AutoLockMonitor?
     @ObservationIgnored let windowPrivacy = WindowPrivacy()
     @ObservationIgnored let confirmationGate = ConfirmationGate()
@@ -27,6 +28,11 @@ final class AppModel {
         self.session = session
         self.clipboard = clipboard
         cloudSync = CloudSync(session: session, directory: location.directory, testPrefix: SyncConfig.testPrefix)
+        #if DEBUG
+        browser = BrowserModel(session: session, inMemoryOnly: DemoVault.isOn)
+        #else
+        browser = BrowserModel(session: session)
+        #endif
     }
 
     /// iCloud sync is on in Settings (and allowed in this build/run).
@@ -68,7 +74,10 @@ final class AppModel {
         autoLock = monitor
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.clipboard.clearIfOwned() }
+            MainActor.assumeIsolated {
+                self?.browser.flush()
+                self?.clipboard.clearIfOwned()
+            }
         })
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.syncOnActivation() }
@@ -84,6 +93,7 @@ final class AppModel {
             self?.updateSync()
             // After sync starts, so the deletions reach iCloud.
             if phase == .unlocked {
+                self?.browser.vaultUnlocked()
                 try? self?.session.purgeExpiredTrash()
                 self?.absorbInbox()
             }

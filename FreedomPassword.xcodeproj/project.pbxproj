@@ -124,6 +124,11 @@
 			path = FreedomPasswordAutoFillMac;
 			sourceTree = "<group>";
 		};
+		B0B5E47A1C2D4F60A1B2C3D4 /* BrowserShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BrowserShared;
+			sourceTree = "<group>";
+		};
 		8452C7B82DFE9FE4517F9CAA /* AutoFillShared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = AutoFillShared;
@@ -205,6 +210,7 @@
 			children = (
 				0D6AF8A20FF2849DB0E5F312 /* FreedomPassword */,
 				FD43930C31D15D7391F5B2DC /* FreedomPasswordTests */,
+				B0B5E47A1C2D4F60A1B2C3D4 /* BrowserShared */,
 				2EDA56B1B0BEF7A4533FCEA9 /* Shared */,
 				F5DF333D05901DEF109DBB62 /* FreedomPasswordiOS */,
 				983ED87396FD0E3A2D40F7BC /* FreedomPasswordAutoFill */,
@@ -260,6 +266,7 @@
 			fileSystemSynchronizedGroups = (
 				0D6AF8A20FF2849DB0E5F312 /* FreedomPassword */,
 				2EDA56B1B0BEF7A4533FCEA9 /* Shared */,
+				B0B5E47A1C2D4F60A1B2C3D4 /* BrowserShared */,
 			);
 			name = FreedomPassword;
 			packageProductDependencies = (
@@ -286,6 +293,7 @@
 			fileSystemSynchronizedGroups = (
 				F5DF333D05901DEF109DBB62 /* FreedomPasswordiOS */,
 				2EDA56B1B0BEF7A4533FCEA9 /* Shared */,
+				B0B5E47A1C2D4F60A1B2C3D4 /* BrowserShared */,
 			);
 			name = FreedomPasswordiOS;
 			packageProductDependencies = (

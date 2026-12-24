@@ -187,6 +187,7 @@ struct VaultTests {
             case .card(let card): secrets += [card.cardholderName, card.number, card.securityCode, card.pin]
             case .vaultGroup(let group): secrets.append(group.name)
             case .mediaAlbum(let album): secrets.append(album.notes)
+            case .browser(let state): secrets += (state.tabs + state.favorites).flatMap { [$0.url, $0.title] }
             case .document(let document): secrets += [document.number, document.holderName]
             }
         }

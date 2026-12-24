@@ -75,6 +75,18 @@ enum DemoVault {
                 try await session.addAttachment(to: item.id, fileName: "CNH frente.png", contentType: "public.png", data: sampleImage())
             }
         }
+        // Sample tabs and favorites (0.14), as if some were opened on another device.
+        let pages = [("Wikipédia, a enciclopédia livre", "https://pt.wikipedia.org/wiki/Wikip%C3%A9dia:P%C3%A1gina_principal", "iPhone", 300.0),
+                     ("Example Domain", "https://example.com/", "Mac", 1_500), ("Swift.org", "https://www.swift.org/", "Mac", 9_000),
+                     ("MDN Web Docs", "https://developer.mozilla.org/pt-BR/", "iPhone", 90_000)]
+        var browserState = BrowserState()
+        for (index, (title, url, device, age)) in pages.enumerated() {
+            browserState.tabs.append(BrowserEntry(url: url, title: title, device: device, order: Double(index),
+                                                  changedAt: now.addingTimeInterval(-age)))
+            browserState.favorites.append(BrowserEntry(url: url, title: title, order: Double(index), changedAt: now))
+        }
+        try session.saveBrowserState(browserState)
+        session.onRemoteBrowserChange?()
         // Screenshots: `-debugScope Trabalho` opens with that cofre chosen.
         let wanted = UserDefaults.standard.string(forKey: "debugScope")
         session.scope = session.groups.first { $0.title == wanted }.map { .group($0.id) } ?? .all

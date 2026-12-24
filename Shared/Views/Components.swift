@@ -213,6 +213,7 @@ struct ItemIcon: View {
         case .vaultGroup: .gray
         case .mediaAlbum: .pink
         case .document: .teal
+        case .browser: .blue
         }
     }
 }

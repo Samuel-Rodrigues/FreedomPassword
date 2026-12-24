@@ -61,6 +61,8 @@ nonisolated struct ItemDraft: Equatable {
         case .mediaAlbum(let album):
             title = album.title
             notes = album.notes
+        case .browser:
+            break // never edited as an item
         case .document(let document):
             title = document.title
             documentType = document.type
@@ -114,6 +116,8 @@ nonisolated struct ItemDraft: Equatable {
             return .vaultGroup(VaultGroup(name: trimmedTitle))
         case .mediaAlbum:
             return .mediaAlbum(MediaAlbum(title: trimmedTitle, notes: notes))
+        case .browser:
+            return .browser(BrowserState())
         case .document:
             return .document(DocumentItem(
                 title: trimmedTitle, type: documentType, number: documentNumber.trimmingCharacters(in: .whitespacesAndNewlines),

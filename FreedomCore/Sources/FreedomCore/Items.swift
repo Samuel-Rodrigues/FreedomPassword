@@ -10,8 +10,10 @@ public enum ItemKind: String, Codable, CaseIterable, Sendable {
     case mediaAlbum
     /// A personal document (0.12): see `DocumentItem`.
     case document
+    /// Tabs and favorites of the "Navegador" (0.14): one per vault, never listed. See `BrowserState`.
+    case browser
 
-    /// The kinds people create and list (everything but `vaultGroup`).
+    /// The kinds people create and list (everything but `vaultGroup` and `browser`).
     public static let itemKinds: [ItemKind] = [.login, .secureNote, .card, .document, .mediaAlbum]
 }
 
@@ -191,6 +193,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
     case vaultGroup(VaultGroup)
     case mediaAlbum(MediaAlbum)
     case document(DocumentItem)
+    case browser(BrowserState)
 
     public var kind: ItemKind {
         switch self {
@@ -200,6 +203,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .vaultGroup: .vaultGroup
         case .mediaAlbum: .mediaAlbum
         case .document: .document
+        case .browser: .browser
         }
     }
 
@@ -211,6 +215,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .vaultGroup(let group): group.name
         case .mediaAlbum(let album): album.title
         case .document(let document): document.title
+        case .browser: ""
         }
     }
 
@@ -228,6 +233,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .vaultGroup: self = .vaultGroup(try container.decode(VaultGroup.self, forKey: .data))
         case .mediaAlbum: self = .mediaAlbum(try container.decode(MediaAlbum.self, forKey: .data))
         case .document: self = .document(try container.decode(DocumentItem.self, forKey: .data))
+        case .browser: self = .browser(try container.decode(BrowserState.self, forKey: .data))
         }
     }
 
@@ -241,6 +247,7 @@ public enum ItemContent: Codable, Sendable, Equatable {
         case .vaultGroup(let group): try container.encode(group, forKey: .data)
         case .mediaAlbum(let album): try container.encode(album, forKey: .data)
         case .document(let document): try container.encode(document, forKey: .data)
+        case .browser(let state): try container.encode(state, forKey: .data)
         }
     }
 }
@@ -280,6 +287,8 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     public var isInTrash: Bool { deletedAt != nil }
     public var kind: ItemKind { content.kind }
     public var isVaultGroup: Bool { kind == .vaultGroup }
+    /// Not something the user made as an item: a "Cofre" or the browser's tabs and favorites.
+    public var isInternal: Bool { kind == .vaultGroup || kind == .browser }
 
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, modifiedAt, isFavorite, requiresConfirmation, deletedAt, attachments, groupID, content

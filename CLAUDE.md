@@ -329,6 +329,22 @@ scripts/instalar.sh --abrir
   cada linha e nada abre. No `AttachmentsSection` do iPhone eles ficam no cabeçalho da seção.
 - `ItemDraft(kind: .document)` já começa com `requiresConfirmation`. Demo: `-debugShowDocuments YES`, `-debugNewDocument YES`.
 
+## Navegador (0.14, em andamento)
+- Etapas em `docs/PLANO.md`, telas em DESIGN §22. Código em **`BrowserShared/`** (pasta só dos dois apps, fora das extensões).
+- **Modelo:** `FreedomCore/Browser.swift`. Abas e favoritos são **um item só** do cofre (`ItemKind.browser`), com ID derivado
+  do cofre; `BrowserState.merged` junta entrada por entrada e as removidas viram marcas por 30 dias. O item é interno
+  (`isInternal`): fora de listas, busca, lixeira, AutoFill e restauração. Gravar abas **não cria backup** (empurraria os úteis).
+- `BrowserModel` (abas, gravação agrupada, `flush` ao bloquear ou sair da tela) e `BrowserPage` (uma `WKWebView` por aba; o nome
+  `WebPage` é do WebKit). Trancado: nada na tela; as páginas esperam 10 min na memória. Aba de outro aparelho só carrega ao
+  ser escolhida.
+- **Nada do navegador em `UserDefaults` ou log** (só o buscador escolhido): endereço é dado do cofre. Não baixamos favicon.
+- Proteções: http vira https (sem opção de abrir sem criptografia), `TrackerList` em `WKContentRuleList`, câmera/microfone
+  negados, download e outro app só com um sim, quarentena nos arquivos do Mac. O número de rastreadores é um mínimo: o WebKit
+  não avisa o que bloqueou, um script isolado conta o que falhou.
+- Todo diálogo de página precisa ser respondido (`BrowserPage.tearDown` responde os pendentes): o WebKit derruba o app se não.
+- Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
+  para a frente antes da captura.
+
 ## Regras
 - Nunca logar nem imprimir senha, Chave Secreta ou chaves (`SecretKey.description` é redigido).
 - Nada de criptografia própria: só CryptoKit, CommonCrypto e Security.

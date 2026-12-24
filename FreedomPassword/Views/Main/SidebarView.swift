@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(VaultSession.self) private var session
+    @Environment(BrowserModel.self) private var browser
     @Binding var selection: SidebarSelection?
     @Binding var groupEditor: GroupEditorRequest?
     @Binding var showGroupManager: Bool
@@ -12,6 +13,12 @@ struct SidebarView: View {
             Section {
                 row(.all, title: "Todos", symbol: "square.stack")
                 row(.favorites, title: "Favoritos", symbol: "star")
+            }
+            Section("Web") {
+                Label(SidebarSelection.browser.title, systemImage: ItemKind.browser.symbolName)
+                    .badge(browser.openTabs.count)
+                    .tag(SidebarSelection.browser)
+                    .accessibilityValue(browser.openTabs.count == 1 ? "1 aba" : "\(browser.openTabs.count) abas")
             }
             Section("Tipos") {
                 ForEach(ItemKind.itemKinds, id: \.self) { kind in

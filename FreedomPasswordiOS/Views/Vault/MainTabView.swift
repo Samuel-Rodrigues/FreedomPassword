@@ -1,20 +1,34 @@
 import FreedomCore
 import SwiftUI
 
-/// Five tabs (docs/DESIGN.md §12.2 and §20.2), each with its own navigation stack.
+/// Five tabs (docs/DESIGN.md §12.2, §20.2 and §22.1): the most that fits. The generator is in the vault's "+" menu.
 struct MainTabView: View {
+    @State private var selection = Self.initialTab
+
+    private static var initialTab: String {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugShowBrowser") { return "browser" }
+        #endif
+        return "vault"
+    }
+
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
             VaultListView()
                 .tabItem { Label("Cofre", systemImage: "lock.shield") }
+                .tag("vault")
+            BrowserView()
+                .tabItem { Label("Navegador", systemImage: ItemKind.browser.symbolName) }
+                .tag("browser")
             MediaView()
                 .tabItem { Label("Mídias", systemImage: ItemKind.mediaAlbum.symbolName) }
-            NavigationStack { GeneratorView(mode: .copy) }
-                .tabItem { Label("Gerador", systemImage: "wand.and.stars") }
+                .tag("media")
             WatchtowerView()
                 .tabItem { Label("Vigilância", systemImage: "exclamationmark.shield") }
+                .tag("watchtower")
             SettingsView()
                 .tabItem { Label("Ajustes", systemImage: "gearshape") }
+                .tag("settings")
         }
     }
 }

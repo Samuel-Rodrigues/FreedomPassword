@@ -124,6 +124,15 @@ Ao fim de **cada** etapa: build sem warnings, testes passando, commit, resumo, e
 - O app só devolve credenciais do domínio exato da aba ativa e pede Touch ID se o cofre estiver bloqueado.
 - Instalação "sem empacotar" para uso próprio. Chrome Web Store fica opcional (US$ 5).
 
+### Navegador (0.14) — em andamento
+Desenho em DESIGN.md §22. Cada parte espera o OK do usuário.
+1. ✔ Telas do Mac e do iPhone (aprovadas em 23/12/2026).
+2. ✔ Navegador básico: abas, favoritos, proteções. A página de login do Google abre; falta entrar com uma conta real (o
+   Google pode recusar navegadores embutidos depois do e-mail).
+3. Favoritos e abas sincronizados (lista única). O registro já vai pelo sync do cofre e a junção tem testes; falta provar com
+   o iCloud real e dois aparelhos.
+4. Preencher senhas e códigos 2FA.
+
 ### Futuro (opcional)
 Passkeys, anexos, cofres compartilhados (família), importação de CSV do 1Password/Chrome,
 auditoria de segurança por terceiros.

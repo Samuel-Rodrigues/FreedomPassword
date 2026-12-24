@@ -33,9 +33,11 @@ struct MainView: View {
 
     /// Mídias chosen but closed: the master password screen takes the place of the list and the detail.
     private var mediaLocked: Bool { sidebar == .kind(.mediaAlbum) && !session.mediaIsOpen }
+    /// The browser takes the place of the list and the detail too.
+    private var showsBrowser: Bool { sidebar == .browser }
     private var showsGallery: Bool { sidebar == .kind(.mediaAlbum) && mediaMode == .gallery }
     /// Nothing is selected while the gallery hides the list, so menu commands cannot reach an album out of sight.
-    private var selectedID: VaultItem.ID? { !showsGallery && !mediaLocked && selection.count == 1 ? selection.first : nil }
+    private var selectedID: VaultItem.ID? { !showsGallery && !mediaLocked && !showsBrowser && selection.count == 1 ? selection.first : nil }
     private var selectedItem: VaultItem? { session.item(id: selectedID) }
 
     private func select(_ id: VaultItem.ID?) {
@@ -44,7 +46,13 @@ struct MainView: View {
 
     var body: some View {
         Group {
-            if showsGallery || mediaLocked {
+            if showsBrowser {
+                NavigationSplitView {
+                    sidebarColumn
+                } detail: {
+                    BrowserView()
+                }
+            } else if showsGallery || mediaLocked {
                 // Two columns: the gallery takes the place of the list and the detail (docs/DESIGN.md §20.2).
                 NavigationSplitView {
                     sidebarColumn
@@ -74,19 +82,21 @@ struct MainView: View {
                     .help("Ver as mídias por álbum ou todas juntas")
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    ForEach(ItemKind.itemKinds, id: \.self) { kind in
-                        Button {
-                            editor = .new(kind)
-                        } label: {
-                            Label(kind.newItemTitle, systemImage: kind.symbolName)
+            if !showsBrowser {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        ForEach(ItemKind.itemKinds, id: \.self) { kind in
+                            Button {
+                                editor = .new(kind)
+                            } label: {
+                                Label(kind.newItemTitle, systemImage: kind.symbolName)
+                            }
                         }
+                    } label: {
+                        Label("Novo item", systemImage: "plus")
                     }
-                } label: {
-                    Label("Novo item", systemImage: "plus")
+                    .help("Novo item (⌘N)")
                 }
-                .help("Novo item (⌘N)")
             }
         }
         .sheet(item: $editor) { request in
@@ -144,6 +154,7 @@ struct MainView: View {
             #if DEBUG
             // Screenshots: `-debugSelectItem <title>` selects that item (after the demo vault fills in).
             if UserDefaults.standard.bool(forKey: "debugShowMedia") { sidebar = .kind(.mediaAlbum) }
+            if UserDefaults.standard.bool(forKey: "debugShowBrowser") { sidebar = .browser }
             if UserDefaults.standard.bool(forKey: "debugShowDocuments") { sidebar = .kind(.document) }
             if UserDefaults.standard.bool(forKey: "debugNewDocument") { editor = .new(.document) }
             if let title = UserDefaults.standard.string(forKey: "debugSelectItem") {
@@ -153,6 +164,8 @@ struct MainView: View {
             #endif
         }
         .onChange(of: sidebar) { _, _ in dropHiddenSelection() }
+        // Searching the vault from the browser shows the results.
+        .onChange(of: search) { _, text in if showsBrowser && !text.isEmpty { sidebar = .all } }
         .onChange(of: session.allItems) { _, _ in dropHiddenSelection() }
         .onChange(of: session.scope) { _, _ in dropHiddenSelection() }
         .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }

@@ -64,7 +64,7 @@ struct ItemEditorView: View {
                 case .document:
                     DocumentFields(draft: $draft)
                     notesSection("Notas")
-                case .vaultGroup: EmptyView()
+                case .vaultGroup, .browser: EmptyView()
                 }
                 Section {
                     Toggle("Item sensível", isOn: $draft.requiresConfirmation)
@@ -113,6 +113,7 @@ struct ItemEditorView: View {
         case .secureNote: "Ex.: Wi-Fi de casa"
         case .card: "Ex.: Cartão de crédito"
         case .vaultGroup: "Ex.: Trabalho"
+        case .browser: ""
         case .mediaAlbum: "Ex.: Documentos do carro"
         case .document: "Ex.: CNH, Passaporte"
         }

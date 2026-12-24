@@ -12,6 +12,7 @@ struct FreedomPasswordApp: App {
                 .environment(model.session)
                 .environment(model.clipboard)
                 .environment(model.cloudSync)
+                .environment(model.browser)
                 .task { await model.start() }
         }
         .windowResizability(.contentSize)
@@ -66,6 +67,7 @@ struct AppCommands: Commands {
     let session: VaultSession
     let cloudSync: CloudSync
     @FocusedValue(\.itemActions) private var actions
+    @FocusedValue(\.browserActions) private var browser
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -76,9 +78,17 @@ struct AppCommands: Commands {
             }
         }
         CommandGroup(after: .textEditing) {
-            Button("Buscar no cofre") { actions?.focusSearch() }
-                .keyboardShortcut("f")
-                .disabled(actions == nil)
+            if let browser {
+                Button("Buscar na página") { browser.find?() }
+                    .keyboardShortcut("f")
+                    .disabled(browser.find == nil)
+                Button("Buscar no cofre") { actions?.focusSearch() }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+            } else {
+                Button("Buscar no cofre") { actions?.focusSearch() }
+                    .keyboardShortcut("f")
+                    .disabled(actions == nil)
+            }
         }
         CommandMenu("Item") {
             Button("Editar") { actions?.edit?() }
@@ -100,6 +110,29 @@ struct AppCommands: Commands {
             Button("Mover para Itens apagados") { actions?.delete?() }
                 .keyboardShortcut(.delete)
                 .disabled(actions?.delete == nil)
+        }
+        // ⌘W closes the tab on screen, and the window when there is none.
+        CommandGroup(replacing: .saveItem) {
+            Button(browser?.closeTab == nil ? "Fechar" : "Fechar aba") {
+                if let closeTab = browser?.closeTab { closeTab() } else { NSApp.keyWindow?.performClose(nil) }
+            }
+            .keyboardShortcut("w")
+        }
+        CommandMenu("Navegador") {
+            Button("Nova aba") { browser?.newTab() }.keyboardShortcut("t").disabled(browser == nil)
+            Button("Nova aba privada") { browser?.newPrivateTab() }
+                .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(browser == nil)
+            Button("Reabrir aba fechada") { browser?.reopenTab?() }
+                .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(browser?.reopenTab == nil)
+            Divider()
+            Button("Ir para o endereço") { browser?.focusAddress() }
+                .keyboardShortcut("l", modifiers: [.command, .shift]).disabled(browser == nil)
+            Button("Recarregar") { browser?.reload?() }.keyboardShortcut("r").disabled(browser?.reload == nil)
+            Button("Voltar") { browser?.goBack?() }.keyboardShortcut("[").disabled(browser?.goBack == nil)
+            Button("Avançar") { browser?.goForward?() }.keyboardShortcut("]").disabled(browser?.goForward == nil)
+            Divider()
+            Button("Adicionar ou remover favorito") { browser?.toggleFavorite?() }
+                .keyboardShortcut("d").disabled(browser?.toggleFavorite == nil)
         }
         CommandMenu("Cofre") {
             Button("Bloquear") { session.lock() }

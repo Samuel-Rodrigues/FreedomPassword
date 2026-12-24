@@ -603,3 +603,30 @@ alvos de 44 pt, nada só por arrastar, erro junto do arquivo.
   ícone, laranja ou vermelho.
 - **Sensível por padrão:** documento novo já nasce com "Item sensível" ligado (Touch ID / Face ID); dá para desligar.
 - O número não aparece na lista nem entra na busca.
+
+## 22. Navegador (0.14, aprovado em 23/12/2026)
+
+Prévia: quadro "Freedom Password — layouts", linha "Navegador" (5 telas).
+
+### 22.1 Onde fica
+- **Mac:** linha "Navegador" (`globe`) na barra lateral, na seção "Web", entre Favoritos e Tipos, com o número de abas. A área
+  da lista e do detalhe vira o navegador, como na Galeria de Mídias.
+- **iPhone:** aba "Navegador", a segunda. O limite é de cinco abas, então o **Gerador** sai da barra e passa para o menu **+**
+  do Cofre ("Gerar senha"); continua também dentro do editor.
+
+### 22.2 Como funciona
+- WebKit do sistema (`WKWebView`), sem dependências. HTTPS por padrão, bloqueio de rastreadores, aba privada (não sincroniza
+  nem guarda dados) e "Limpar dados de navegação".
+- **Uma lista única de abas:** abrir ou fechar vale em todos os aparelhos. O ícone mostra onde a aba foi aberta. Aba vinda de
+  outro aparelho só carrega a página ao ser escolhida.
+- Favoritos e abas são selados com a chave do cofre e vão pelo mesmo iCloud. Cookies e sessões **não** sincronizam: cada
+  aparelho entra uma vez no site.
+- **Preencher:** só logins que o `DomainMatcher` aceita, só com um toque; item sensível pede Touch ID / Face ID.
+- Cofre bloqueado: nada do navegador fica na tela.
+
+### 22.3 Telas
+1. **Mac — nova aba:** favoritos em grade e abas abertas, com o aparelho e a hora.
+2. **Mac — site:** endereço, rastreadores bloqueados, aba privada, downloads, abas, favoritos e "Logins deste site".
+3. **iPhone — nova aba:** favoritos, abas recentes e endereço embaixo, ao alcance do polegar.
+4. **iPhone — site:** cartão "Login deste site" acima do endereço, com "Preencher".
+5. **iPhone — abas:** cartões em duas colunas, Abas | Privadas, "Fechar todas" e "Concluído".

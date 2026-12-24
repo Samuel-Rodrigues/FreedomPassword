@@ -67,6 +67,8 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
     case favorites
     case kind(ItemKind)
     case watchtower(WatchtowerIssue)
+    /// The "Navegador": tabs and sites, no item list.
+    case browser
     /// "Itens apagados": the list is built from `VaultSession.trashedItems`.
     case trash
 
@@ -77,6 +79,7 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
         case .kind(let kind): kind.pluralName
         case .watchtower(let issue): issue.title
         case .trash: "Itens apagados"
+        case .browser: "Navegador"
         }
     }
 
@@ -87,6 +90,7 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
         case .kind(let kind): item.kind == kind
         case .watchtower(let issue): findings.ids(for: issue).contains(item.id)
         case .trash: item.isInTrash
+        case .browser: false
         }
     }
 }
@@ -139,6 +143,7 @@ nonisolated enum ItemQuery {
         case .card(let card): [card.title, card.cardholderName]
         case .vaultGroup(let group): [group.name]
         case .mediaAlbum(let album): [album.title]
+        case .browser: []
         case .document(let document): [document.title, document.documentType.title, document.holderName]
         }
     }

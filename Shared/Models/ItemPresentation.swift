@@ -11,6 +11,7 @@ nonisolated extension ItemKind {
         case .vaultGroup: "Cofre"
         case .mediaAlbum: "Álbum"
         case .document: "Documento"
+        case .browser: "Navegador"
         }
     }
 
@@ -22,6 +23,7 @@ nonisolated extension ItemKind {
         case .vaultGroup: "Cofres"
         case .mediaAlbum: "Mídias"
         case .document: "Documentos"
+        case .browser: "Navegador"
         }
     }
 
@@ -34,6 +36,7 @@ nonisolated extension ItemKind {
         case .vaultGroup: "Novo cofre"
         case .mediaAlbum: "Novo álbum"
         case .document: "Novo documento"
+        case .browser: "Nova aba"
         }
     }
 
@@ -45,6 +48,7 @@ nonisolated extension ItemKind {
         case .vaultGroup: "Nenhum cofre ainda"
         case .mediaAlbum: "Nenhum álbum ainda"
         case .document: "Nenhum documento ainda"
+        case .browser: "Nenhuma aba"
         }
     }
 
@@ -56,6 +60,7 @@ nonisolated extension ItemKind {
         case .vaultGroup: "square.stack"
         case .mediaAlbum: "photo.on.rectangle.angled"
         case .document: "person.text.rectangle"
+        case .browser: "globe"
         }
     }
 }
@@ -72,7 +77,7 @@ nonisolated enum ItemFormatting {
             return note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         case .card(let card):
             return maskedCardNumber(card.number)
-        case .vaultGroup:
+        case .vaultGroup, .browser:
             return ""
         case .mediaAlbum:
             return item.requiresConfirmation ? "Conteúdo oculto" : MediaLibrary.countText(item.attachments)

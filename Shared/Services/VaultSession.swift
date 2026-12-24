@@ -42,8 +42,8 @@ final class VaultSession {
     private(set) var allItems: [VaultItem] = [] {
         didSet { watchtower = Watchtower.analyze(items) }
     }
-    /// Live items of every "Cofre": what Watchtower, AutoFill and the Chrome extension see. Never the groups.
-    var items: [VaultItem] { allItems.filter { !$0.isInTrash && !$0.isVaultGroup } }
+    /// Live items of every "Cofre": what Watchtower, AutoFill and the Chrome extension see. Never the groups or the browser.
+    var items: [VaultItem] { allItems.filter { !$0.isInTrash && !$0.isInternal } }
     /// Live items of the chosen `scope`: what lists, search and sidebar counts show.
     var scopedItems: [VaultItem] {
         let known = Set(groups.map(\.id))
@@ -51,7 +51,7 @@ final class VaultSession {
     }
     /// "Itens apagados", most recently deleted first (trashed groups are not listed).
     var trashedItems: [VaultItem] {
-        allItems.filter { $0.isInTrash && !$0.isVaultGroup }
+        allItems.filter { $0.isInTrash && !$0.isInternal }
             .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
     /// The live "Cofres", in menu order.
@@ -113,6 +113,10 @@ final class VaultSession {
 
     @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
     @ObservationIgnored var onLocalChange: ((LocalChange) -> Void)?
+    /// Last chance to write to the vault before it locks (the browser saves its tabs).
+    @ObservationIgnored var onWillLock: (() -> Void)?
+    /// Tabs or favorites arrived from another device.
+    @ObservationIgnored var onRemoteBrowserChange: (() -> Void)?
 
     @ObservationIgnored private var file: VaultFile?
     @ObservationIgnored private var vault: UnlockedVault?
@@ -256,6 +260,7 @@ final class VaultSession {
         backupOpener = nil
         closeMedia()
         guard phase == .unlocked else { return }
+        onWillLock?()
         vault = nil
         unlockKey = nil
         allItems = []
@@ -716,7 +721,7 @@ final class VaultSession {
     /// Puts items in a "Cofre" (nil = "Sem cofre") with one write of the vault.
     func moveItems(_ ids: [VaultItem.ID], toGroup groupID: VaultItem.ID?, now: Date = .now) throws {
         let wanted = Set(ids)
-        let moved = allItems.filter { wanted.contains($0.id) && !$0.isVaultGroup && $0.groupID != groupID }.map { item in
+        let moved = allItems.filter { wanted.contains($0.id) && !$0.isInternal && $0.groupID != groupID }.map { item in
             var item = item
             item.groupID = groupID
             return item
@@ -821,6 +826,36 @@ final class VaultSession {
     func item(id: VaultItem.ID?) -> VaultItem? {
         guard let id else { return nil }
         return allItems.first { $0.id == id }
+    }
+
+    // MARK: - Browser
+
+    /// Tabs and favorites as stored. Read even if the record is marked deleted: only `BrowserState` says what is gone.
+    var browserState: BrowserState {
+        guard let vaultID, case .browser(let state) = item(id: BrowserState.itemID(vaultID: vaultID))?.content else { return BrowserState() }
+        return state
+    }
+
+    /// Merges `state` into the stored one and writes it if something changed. No backup is made: tabs change all the
+    /// time and would push the useful backups out. Returns what is stored now.
+    @discardableResult
+    func saveBrowserState(_ state: BrowserState, now: Date = .now) throws -> BrowserState {
+        guard let vaultID, let vault, var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
+        let id = BrowserState.itemID(vaultID: vaultID)
+        let existing = item(id: id)
+        let merged = browserState.merged(with: state).pruned(now: now)
+        guard merged != browserState || existing?.isInTrash == true else { return merged }
+        var item = existing ?? VaultItem(content: .browser(merged), id: id, createdAt: now)
+        item.content = .browser(merged)
+        item.deletedAt = nil
+        item.modifiedAt = now
+        let index = newFile.items.firstIndex { $0.id == id }
+        let record = try vault.seal(item, version: (index.map { newFile.items[$0].version } ?? 0) + 1)
+        if let index { newFile.items[index] = record } else { newFile.items.append(record) }
+        try write(newFile, makingBackup: false)
+        replaceDecrypted(item)
+        onLocalChange?(.item(id))
+        return merged
     }
 
     // MARK: - Watchtower
@@ -951,8 +986,9 @@ final class VaultSession {
             } else {
                 newFile.items[index] = record
             }
-            try write(newFile)
+            try write(newFile, makingBackup: remote.kind != .browser)
             replaceDecrypted(outcome.item)
+            if remote.kind == .browser { onRemoteBrowserChange?() }
             // Photos only this side still had: make sure iCloud has their files too.
             let onServer = Set(remote.attachments.map(\.id))
             for ref in outcome.item.attachments where !onServer.contains(ref.id) {
@@ -966,8 +1002,9 @@ final class VaultSession {
         } else {
             newFile.items.append(record)
         }
-        try write(newFile)
+        try write(newFile, makingBackup: remote.kind != .browser)
         replaceDecrypted(remote)
+        if remote.kind == .browser { onRemoteBrowserChange?() }
         return false
     }
 
@@ -977,6 +1014,11 @@ final class VaultSession {
     func applyRemoteDeletion(id: UUID, now: Date = .now) throws {
         guard var newFile = file, phase == .unlocked else { throw SessionError.notUnlocked }
         guard newFile.items.contains(where: { $0.id == id }) else { return }
+        // Tabs and favorites are closed one by one, never as a whole: put the record back.
+        if item(id: id)?.kind == .browser {
+            onLocalChange?(.item(id))
+            return
+        }
         if let item = allItems.first(where: { $0.id == id }), !item.isInTrash {
             try moveToTrash(id: id, now: now)
             return
@@ -1061,8 +1103,8 @@ final class VaultSession {
         return value > 0 ? value : VaultStorage.defaultBackupsToKeep
     }
 
-    private func write(_ newFile: VaultFile) throws {
-        try storage.save(newFile, keepingBackups: backupsToKeep)
+    private func write(_ newFile: VaultFile, makingBackup: Bool = true) throws {
+        try storage.save(newFile, keepingBackups: makingBackup ? backupsToKeep : 0)
         file = newFile
     }
 }

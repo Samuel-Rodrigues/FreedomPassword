@@ -90,6 +90,8 @@ struct ItemListView: View {
                 ContentUnavailableView(
                     "Nenhum favorito", systemImage: "star",
                     description: Text("Marque a estrela de um item para vê-lo aqui."))
+            case .browser:
+                EmptyView() // has a screen of its own
             case .all:
                 ContentUnavailableView {
                     Label("O cofre está vazio", systemImage: "lock.shield")

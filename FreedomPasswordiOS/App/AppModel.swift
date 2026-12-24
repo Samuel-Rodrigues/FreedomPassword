@@ -11,6 +11,7 @@ final class AppModel {
     let session: VaultSession
     let clipboard = ClipboardManager()
     let cloudSync: CloudSync
+    let browser: BrowserModel
     @ObservationIgnored let confirmationGate = ConfirmationGate()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var leftAt: Date?
@@ -26,6 +27,11 @@ final class AppModel {
         #endif
         self.session = session
         cloudSync = CloudSync(session: session, directory: location.directory, testPrefix: SyncConfig.testPrefix)
+        #if DEBUG
+        browser = BrowserModel(session: session, inMemoryOnly: DemoVault.isOn)
+        #else
+        browser = BrowserModel(session: session)
+        #endif
     }
 
     var syncEnabled: Bool {
@@ -42,6 +48,7 @@ final class AppModel {
             self?.updateSync()
             // After sync starts, so the deletions reach iCloud.
             if phase == .unlocked {
+                self?.browser.vaultUnlocked()
                 try? self?.session.purgeExpiredTrash()
                 self?.absorbInbox()
             }
@@ -86,6 +93,7 @@ final class AppModel {
         switch phase {
         case .background:
             if leftAt == nil { leftAt = .now }
+            browser.flush()
             session.closeMedia() // whatever the lock-on-leave setting says
         case .active:
             if let leftAt, session.isUnlocked {

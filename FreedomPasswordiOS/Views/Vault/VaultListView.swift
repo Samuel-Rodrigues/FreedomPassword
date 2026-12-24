@@ -16,6 +16,7 @@ struct VaultListView: View {
     @State private var confirmEmptyTrash = false
     @State private var groupEditor: GroupEditorRequest?
     @State private var showGroupManager = false
+    @State private var showGenerator = false
 
     private var results: [VaultItem] {
         if filter == .trash {
@@ -78,6 +79,13 @@ struct VaultListView: View {
             .copyToast()
             .sheet(item: $groupEditor) { request in GroupEditorView(request: request) }
             .sheet(isPresented: $showGroupManager) { GroupManagerView() }
+            .sheet(isPresented: $showGenerator) {
+                NavigationStack {
+                    GeneratorView(mode: .copy)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fechar") { showGenerator = false } } }
+                }
+            }
         }
     }
 
@@ -143,6 +151,9 @@ struct VaultListView: View {
             Menu {
                 ForEach(ItemKind.itemKinds, id: \.self) { kind in
                     Button { editor = .new(kind) } label: { Label(kind.newItemTitle, systemImage: kind.symbolName) }
+                }
+                Section {
+                    Button { showGenerator = true } label: { Label("Gerar senha", systemImage: "wand.and.stars") }
                 }
             } label: {
                 Label("Novo item", systemImage: "plus")

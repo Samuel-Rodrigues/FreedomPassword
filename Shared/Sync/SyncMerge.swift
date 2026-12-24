@@ -34,6 +34,10 @@ nonisolated enum SyncMerge {
             let known = Set(winner.attachments.map(\.id))
             winner.attachments += loser.attachments.filter { !known.contains($0.id) }
         }
+        // Tabs and favorites: entry by entry, so a tab opened here and another closed there both count.
+        if case .browser(let mine) = winner.content, case .browser(let theirs) = loser.content {
+            winner.content = .browser(mine.merged(with: theirs))
+        }
         return Outcome(item: winner, needsUpload: winner != remote)
     }
 }

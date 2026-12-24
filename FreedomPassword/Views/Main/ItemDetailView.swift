@@ -110,7 +110,7 @@ struct ItemDetailView: View {
             NotesSection(text: card.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
         case .document(let document):
             NotesSection(text: document.notes, handler: handler, isSensitive: item.requiresConfirmation, protect: protect)
-        case .vaultGroup, .mediaAlbum:
+        case .vaultGroup, .mediaAlbum, .browser:
             EmptyView()
         }
     }
@@ -135,7 +135,7 @@ struct ItemDetailView: View {
             for url in login.urls where !url.isEmpty {
                 specs.append(FieldSpec(label: "site", value: url, copyMessage: "Site copiado", link: link(for: url)))
             }
-        case .secureNote, .vaultGroup, .mediaAlbum:
+        case .secureNote, .vaultGroup, .mediaAlbum, .browser:
             break
         case .card(let card):
             if !card.cardholderName.isEmpty {
