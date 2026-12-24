@@ -137,11 +137,11 @@ Ficou de fora: oferecer para salvar um login digitado (a extensão do Chrome já
 
 ### Continuar de onde parou (0.16)
 Desenho em DESIGN.md §20.5 e §22.5. Navegador e Mídias voltam ao mesmo ponto depois de fechar o app. Conferido no iPhone virtual
-com o YouTube; falta o teste do usuário nos aparelhos dele.
+com o YouTube e testado pelo usuário nos aparelhos dele.
 
 ### Lixeiras (0.16)
 Desenho em DESIGN.md §24: Cofre, Mídias e Navegador ("Fechadas"), 60 dias. Conferido no iPhone virtual e no Mac, com o
-cofre de demonstração; falta o teste do usuário nos aparelhos dele. Atualizar Mac e iPhone juntos.
+cofre de demonstração, e testado pelo usuário nos aparelhos dele. Atualizar Mac e iPhone juntos.
 
 ### Futuro (opcional)
 Passkeys, anexos, cofres compartilhados (família), importação de CSV do 1Password/Chrome,
