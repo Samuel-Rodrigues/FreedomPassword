@@ -354,7 +354,7 @@ scripts/instalar.sh --abrir
 - Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
   para a frente antes da captura.
 
-## Menus trancados (próxima versão, 0.15)
+## Menus trancados (0.15)
 - DESIGN §23. `FreedomCore/MenuLock` (menus escolhidos + verificador PBKDF2 com sal próprio; nunca a senha) é **um item só** do cofre
   (`ItemKind.menuLock`, ID derivado, `VaultItem.isSingleton` como o `.browser`): fora de listas e restauração; exclusão vinda do
   iCloud o põe de volta. `fullFetchLevel` 5 relê a zona uma vez.
