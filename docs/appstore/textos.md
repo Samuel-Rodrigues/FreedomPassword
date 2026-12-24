@@ -61,6 +61,15 @@ Código aberto: você pode conferir como tudo funciona.
 
 Importante: não existe recuperação. Sem a senha mestra e a Chave Secreta ninguém abre o cofre, nem o autor. Guarde o Kit de Emergência em lugar seguro.
 
+## Novidades da próxima versão (0.14.0, rascunho: ainda não enviada)
+• Navegador: abra sites dentro do app, com abas, abas privadas e favoritos.
+• Suas abas e favoritos vão criptografados para o seu iCloud e aparecem no Mac e no iPhone.
+• O app mostra os logins do site aberto e preenche senhas e códigos 2FA com um toque, só no site certo.
+• Rastreadores conhecidos são bloqueados e só abrem conexões seguras.
+
+Antes de enviar a 0.14.0: refazer o questionário de classificação etária (o app passa a ter navegador web livre) e
+revisar "Dados não coletados", a descrição e as notas para a revisão. Publicar `docs/privacidade.md` no GitHub.
+
 ## Novidades desta versão (0.13.0)
 • Vídeos nas Mídias: guarde vídeos junto das fotos, criptografados, até 50 MB cada, com capa e duração.
 • Reduzir qualidade: um vídeo maior que 50 MB pode ser guardado numa cópia menor; o original não muda.

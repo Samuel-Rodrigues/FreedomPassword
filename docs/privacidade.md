@@ -1,6 +1,6 @@
 # Política de privacidade do Freedom Password
 
-*Última atualização: 20 de dezembro de 2026*
+*Última atualização: 23 de dezembro de 2026*
 
 O Freedom Password é um gerenciador de senhas para Mac e iPhone. O resumo desta política é simples: **o autor do app
 não coleta, não recebe e não consegue ler nenhum dado seu.**
@@ -18,13 +18,24 @@ não coleta, não recebe e não consegue ler nenhum dado seu.**
 
 ## Conexões com a internet
 
-O app só se conecta a dois lugares:
+O app só se conecta a:
 
 1. **iCloud (Apple)**, para sincronizar o cofre criptografado entre os seus aparelhos, se você ligar essa opção.
 2. **Have I Been Pwned (api.pwnedpasswords.com)**, só quando você toca em "Verificar agora" na Vigilância, para saber se
    alguma senha aparece em vazamentos conhecidos. O app envia apenas os 5 primeiros caracteres do resumo SHA-1 de cada
    senha (técnica chamada *k-anonimato*). A senha, o resumo completo e o nome do site nunca são enviados; a comparação é
    feita no seu aparelho. O resultado fica só na memória e é apagado quando o cofre é bloqueado.
+3. **Os sites que você abrir no Navegador**, e o buscador escolhido por você (DuckDuckGo, se você não trocar) quando
+   digita uma busca. Cada site segue a própria política de privacidade.
+
+## Navegador
+
+- **Abas e favoritos** ficam no cofre, criptografados, e sincronizam pelo seu iCloud junto com ele. Abas privadas não são
+  guardadas nem sincronizadas.
+- **Cookies e dados dos sites** ficam só no aparelho, separados do Safari, e podem ser apagados no menu do Navegador.
+- **Senhas e códigos** só vão para um site depois do seu toque, e só para o site daquele login.
+- Rastreadores conhecidos são bloqueados. O aviso de site fraudulento é o do próprio sistema da Apple.
+- O autor do app não recebe os sites que você visita nem o que você faz neles.
 
 ## Câmera, Face ID e fotos
 
@@ -57,15 +68,18 @@ O código do app é aberto e pode ser conferido em https://github.com/Samuel-Rod
 
 # Privacy policy (English)
 
-*Last updated: December 16, 2026*
+*Last updated: December 23, 2026*
 
 Freedom Password does not collect any data. Your vault is encrypted on your device (AES-256-GCM) with a key derived from
 your master password and Secret Key, which never leave your devices. If you turn on sync, the encrypted vault is stored in
 your own iCloud private database; the developer has no server and no access to it. There are no accounts, analytics, ads
 or tracking.
 
-The app connects only to iCloud (sync, if enabled) and, when you tap "Verificar agora", to Have I Been Pwned
+The app connects only to iCloud (sync, if enabled), to the sites you open in its browser (and the search engine you chose,
+DuckDuckGo by default) and, when you tap "Verificar agora", to Have I Been Pwned
 (api.pwnedpasswords.com), sending only the first 5 characters of each password's SHA-1 hash (k-anonymity); the match is
-done on your device. The camera is used only when you scan a QR code or a document; Face ID is handled by iOS.
+done on your device. Tabs and favorites are kept encrypted in the vault; private tabs are not kept; cookies stay on the
+device; passwords are filled only after your tap and only on that login's site. The developer never receives what you
+browse. The camera is used only when you scan a QR code or a document; Face ID is handled by iOS.
 
 Questions: https://github.com/Samuel-Rodrigues/FreedomPassword/issues

@@ -41,6 +41,7 @@ Requires **macOS 14 (Sonoma) or later**. Sync uses the iCloud account signed in 
 - **Albums** (Mídias): encrypted photo and video albums with a gallery by month and a full-screen viewer; sensitive albums stay hidden until Touch ID or Face ID.
 - **Cofres (vault groups)**: sort items into groups (Personal, Work, Family…) with a name, color and symbol, and view one at a time or all together. Everything stays in the same encrypted iCloud vault.
 - **Passkeys**: create and use passkeys through AutoFill on Mac and iPhone; they live inside the login, encrypted, and sync through iCloud.
+- **Browser** (Navegador): open sites inside the app, with tabs and favorites encrypted and synced through iCloud, tracker blocking, and passwords and 2FA codes filled only on the right site.
 - **Chrome extension** (also Brave, Edge, Arc): fills logins from the toolbar or a shield in login fields, shows 2FA codes, generates passwords and offers to save new logins. The vault stays in the Mac app. See `ChromeExtension/README.md`.
 - **Import from 1Password** (File › Importar do 1Password…): reads the `.1pux` export with logins, 2FA, history, cards, notes and every other item type, shows a summary before writing and skips what is already in the vault.
 
@@ -65,7 +66,7 @@ Requires **macOS 14 (Sonoma) or later**. Sync uses the iCloud account signed in 
 
 ## Privacy
 
-Freedom Password collects nothing: no analytics, no ads, no servers of its own. The only network requests are to your own iCloud (when sync is on) and, if you ask for it, the breach check described above.
+Freedom Password collects nothing: no analytics, no ads, no servers of its own. The only network requests are to your own iCloud (when sync is on) and, if you ask for it, the breach check described above, plus the sites you open yourself in the browser.
 
 ## Building from source
 

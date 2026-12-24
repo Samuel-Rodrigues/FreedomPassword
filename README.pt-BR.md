@@ -41,6 +41,7 @@ Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do 
 - **Mídias**: álbuns de fotos e vídeos criptografados, com galeria por mês e tela cheia; álbuns sensíveis ficam ocultos até o Touch ID ou Face ID.
 - **Cofres**: separe os itens em grupos (Pessoal, Trabalho, Família…) com nome, cor e ícone, e veja um de cada vez ou todos juntos. Tudo fica no mesmo cofre criptografado do iCloud.
 - **Passkeys**: crie e use passkeys pelo preenchimento automático do Mac e do iPhone; ficam dentro do login, criptografadas, e sincronizam pelo iCloud.
+- **Navegador**: abra sites dentro do app, com abas e favoritos criptografados e sincronizados pelo iCloud, bloqueio de rastreadores e preenchimento de senhas e códigos 2FA só no site certo.
 - **Extensão do Chrome** (também Brave, Edge, Arc): preenche logins pelo botão da barra ou por um escudo no campo de login, mostra códigos 2FA, gera senhas e oferece salvar logins novos. O cofre continua só no app do Mac. Veja `ChromeExtension/README.md`.
 - **Importar do 1Password** (Arquivo › Importar do 1Password…): lê a exportação `.1pux` com logins, 2FA, histórico, cartões, notas e os outros tipos de item, mostra um resumo antes de gravar e pula o que já está no cofre.
 
@@ -66,7 +67,7 @@ Precisa do **macOS 14 (Sonoma) ou mais novo**. A sincronização usa a conta do 
 
 ## Privacidade
 
-O Freedom Password não coleta nada: sem análise de uso, sem anúncios, sem servidores próprios. As únicas conexões são com o seu iCloud (com a sincronização ligada) e, se você pedir, a consulta de vazamentos descrita acima.
+O Freedom Password não coleta nada: sem análise de uso, sem anúncios, sem servidores próprios. As únicas conexões são com o seu iCloud (com a sincronização ligada) e, se você pedir, a consulta de vazamentos descrita acima, além dos sites que você mesmo abrir no Navegador.
 
 ## Compilar o código
 
