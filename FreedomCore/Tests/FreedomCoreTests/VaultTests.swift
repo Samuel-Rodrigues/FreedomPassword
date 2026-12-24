@@ -191,9 +191,13 @@ struct VaultTests {
             case .document(let document): secrets += [document.number, document.holderName]
             }
         }
-        for secret in secrets {
-            #expect(!text.contains(secret), "found \(secret) in clear")
-            #expect(!text.contains(Data(secret.utf8).base64EncodedString()), "found \(secret) as base64")
+        for secret in secrets where !secret.isEmpty {
+            // A card code of 3 digits shows up in random base64 by chance: look for it as the field it would be, also
+            // inside the sealed bytes.
+            let quoted = "\"\(secret)\""
+            #expect(!text.contains(secret.count < 6 ? quoted : secret), "found \(secret) in clear")
+            #expect(!text.contains(Data((secret.count < 6 ? quoted : secret).utf8).base64EncodedString()), "found \(secret) as base64")
+            #expect(items.allSatisfy { $0.ciphertext.range(of: Data(quoted.utf8)) == nil }, "found \(secret) in the sealed bytes")
         }
         #expect(data.range(of: secretKey.bytes) == nil)
         #expect(!text.contains(secretKey.bytes.base64EncodedString()))
