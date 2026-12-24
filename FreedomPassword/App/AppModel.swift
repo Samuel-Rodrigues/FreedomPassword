@@ -112,7 +112,10 @@ final class AppModel {
         if UserDefaults.standard.bool(forKey: SettingsKey.chromeExtensionEnabled) { applyChromeExtension(enabled: true) }
         await session.load()
         #if DEBUG
-        if DemoVault.isOn { try? await DemoVault.fill(session) }
+        // `-debugOpenBrowser YES` leaves the Navegador open.
+        if DemoVault.isOn, let password = try? await DemoVault.fill(session), UserDefaults.standard.bool(forKey: "debugOpenBrowser") {
+            try? await browser.unlock(password: password)
+        }
         #endif
     }
 

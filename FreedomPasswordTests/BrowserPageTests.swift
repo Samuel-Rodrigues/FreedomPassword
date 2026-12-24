@@ -18,6 +18,7 @@ struct BrowserPageTests {
                                    inMemoryOnly: true, downloadsFolder: folder)
         browser.vaultUnlocked()
         await browser.prepareRules()
+        try await browser.unlock(password: "senha de teste longa")
         browser.openTab(URL(string: "https://inicio.invalid/")!, isPrivate: false)
         let page = try #require(browser.selectedPage)
         try await wait { page.failure != nil } // the address does not exist

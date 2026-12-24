@@ -213,6 +213,7 @@ struct BrowserView: View {
                 Button("Organizar favoritos", systemImage: "star") { organizing = true }.disabled(browser.favorites.isEmpty)
                 BrowserSettingsMenu(confirmClear: $confirmClear)
             }
+            Section { Button("Trancar Navegador", systemImage: "lock") { browser.lock() } }
         } label: {
             Label("Mais opções", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
         }

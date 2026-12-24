@@ -17,7 +17,7 @@ struct MainTabView: View {
             VaultListView()
                 .tabItem { Label("Cofre", systemImage: "lock.shield") }
                 .tag("vault")
-            BrowserView()
+            BrowserGate { BrowserView() }
                 .tabItem { Label("Navegador", systemImage: ItemKind.browser.symbolName) }
                 .tag("browser")
             MediaView()

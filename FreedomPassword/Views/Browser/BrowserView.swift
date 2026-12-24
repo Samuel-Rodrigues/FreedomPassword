@@ -116,6 +116,8 @@ struct BrowserView: View {
             .popover(isPresented: $showDownloads, arrowEdge: .bottom) {
                 DownloadsView(downloads: browser.downloads).frame(width: 340, height: 260)
             }
+            Button { browser.lock() } label: { Label("Trancar Navegador", systemImage: "lock") }
+                .help("Trancar o Navegador: abrir de novo pede a senha mestra")
             Menu {
                 Button("Nova aba", systemImage: "plus") { browser.newTab() }
                 Button("Nova aba privada", systemImage: "eye.slash") { browser.newTab(isPrivate: true) }
@@ -154,7 +156,7 @@ struct BrowserView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .frame(width: min(720, max(180, width - 460)))
+        .frame(width: min(720, max(180, width - 500)))
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
             if addressFocused { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.fpAccentText, lineWidth: 2) }

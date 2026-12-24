@@ -17,6 +17,7 @@ struct BrowserModelTests {
         let defaults = UserDefaults(suiteName: "FreedomPasswordTests-\(UUID().uuidString)")!
         let browser = BrowserModel(session: session, defaults: defaults, inMemoryOnly: true)
         browser.vaultUnlocked()
+        try await browser.unlock(password: "senha de teste longa")
         return (session, browser)
     }
 
@@ -35,6 +36,42 @@ struct BrowserModelTests {
         let key = try #require(try keys.load(vaultID: vaultID))
         let vault = try UnlockedVault.unlock(header: header, password: "senha de teste longa", secretKey: key)
         _ = try session.applyRemote(vault.seal(item, version: 99), localPending: false)
+    }
+
+    @Test func asksForTheMasterPassword() async throws {
+        let (session, browser) = try await open()
+        let tab = try #require(browser.openTab(url("a"), isPrivate: false))
+        browser.lock()
+        #expect(!browser.isOpen && session.isUnlocked)
+        #expect(session.browserState.openTabs.count == 1) // saved on the way
+        // The refusal is in the model, not only on the screens.
+        browser.newTab()
+        browser.select(tab)
+        #expect(browser.selectedID == nil)
+        #expect(browser.openTab(url("b"), isPrivate: false) == nil)
+        browser.go(to: "c.invalid")
+        #expect(browser.openTabs.count == 1)
+        await #expect(throws: VaultSession.SessionError.wrongPassword) { try await browser.unlock(password: "outra senha") }
+        #expect(!browser.isOpen)
+        try await browser.unlock(password: "senha de teste longa")
+        #expect(browser.isOpen)
+        browser.select(tab)
+        #expect(browser.selectedID == tab && browser.pages[tab] != nil) // the page waited in memory
+    }
+
+    @Test func locksWithoutUseAndWithTheVault() async throws {
+        let (session, browser) = try await open()
+        browser.lockIfIdle(now: .now.addingTimeInterval(BrowserModel.idleLimit - 30))
+        #expect(browser.isOpen)
+        browser.lockIfIdle(now: .now.addingTimeInterval(BrowserModel.idleLimit + 1))
+        #expect(!browser.isOpen && session.isUnlocked)
+        try await browser.unlock(password: "senha de teste longa")
+        session.lock()
+        #expect(!browser.isOpen)
+        try await session.unlock(password: "senha de teste longa")
+        browser.vaultUnlocked()
+        #expect(session.isUnlocked && !browser.isOpen) // opening the vault does not open the browser
+        #expect(!session.mediaIsOpen)
     }
 
     @Test func tabsAreStoredInTheVaultAndHiddenFromItems() async throws {
@@ -72,7 +109,7 @@ struct BrowserModelTests {
 
     @Test func aTabClosedOnAnotherDeviceClosesHere() async throws {
         let (session, browser) = try await open()
-        let id = browser.openTab(url("a"), isPrivate: false)
+        let id = try #require(browser.openTab(url("a"), isPrivate: false))
         browser.flush()
         try receive(session) { state in
             state.tabs[0].removedAt = .now
@@ -83,7 +120,7 @@ struct BrowserModelTests {
 
     @Test func aTabMovedOnAnotherDeviceIsNotTakenBack() async throws {
         let (session, browser) = try await open()
-        let first = browser.openTab(url("a"), isPrivate: false)
+        let first = try #require(browser.openTab(url("a"), isPrivate: false))
         browser.openTab(url("b"), isPrivate: false)
         let page = try #require(browser.pages[first])
         browser.flush()
@@ -134,7 +171,7 @@ struct BrowserModelTests {
     @Test func closingAndReopening() async throws {
         let (_, browser) = try await open()
         browser.openTab(url("a"), isPrivate: false)
-        let second = browser.openTab(url("b"), isPrivate: false)
+        let second = try #require(browser.openTab(url("b"), isPrivate: false))
         browser.close(second)
         #expect(browser.openTabs.map(\.url) == ["https://a.invalid/"])
         #expect(browser.selectedPage?.url == url("a"))

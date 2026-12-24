@@ -18,8 +18,9 @@ enum DemoVault {
     }
 
     /// Creates the vault with a random password nobody needs to know (or `-debugDemoPassword`, to try the Mídias
-    /// lock) and fills it in. `-debugOpenMedia YES` leaves Mídias open.
-    static func fill(_ session: VaultSession) async throws {
+    /// and Navegador locks) and fills it in. `-debugOpenMedia YES` leaves Mídias open. Returns the password.
+    @discardableResult
+    static func fill(_ session: VaultSession) async throws -> String {
         let password = try UserDefaults.standard.string(forKey: "debugDemoPassword") ?? PasswordGenerator.random(length: 32)
         _ = try await session.createVault(password: password)
         session.finishSetup()
@@ -104,6 +105,7 @@ enum DemoVault {
                                             contentType: "public.plain-text",
                                             data: Data("(exemplo) palavra1 palavra2 palavra3 palavra4\n".utf8))
         }
+        return password
     }
 
     /// Sample albums (0.11), with drawn pictures over two months; "Exames" is sensitive.

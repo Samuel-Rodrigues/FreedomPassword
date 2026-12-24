@@ -399,6 +399,22 @@ struct BrowserSettingsMenu: View {
     }
 }
 
+/// The browser, or its master password screen. While locked the browser's view does not exist: its sheets, pop-overs
+/// and menu commands go with it.
+struct BrowserGate<Content: View>: View {
+    @Environment(BrowserModel.self) private var browser
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if browser.isOpen {
+            content
+        } else {
+            AreaLockView(title: "Navegador trancado", message: "Digite a senha mestra para ver suas abas e favoritos, mesmo com o cofre aberto.",
+                         action: "Abrir Navegador") { try await browser.unlock(password: $0) }
+        }
+    }
+}
+
 extension CloudSync {
     /// Tabs reach the other devices (now or when the connection is back).
     var isSharingTabs: Bool { status != .off && status != .noAccount }

@@ -68,7 +68,10 @@ final class AppModel {
         if SyncConfig.isAllowed { UIApplication.shared.registerForRemoteNotifications() }
         await session.load()
         #if DEBUG
-        if DemoVault.isOn { try? await DemoVault.fill(session) }
+        // `-debugOpenBrowser YES` leaves the Navegador open.
+        if DemoVault.isOn, let password = try? await DemoVault.fill(session), UserDefaults.standard.bool(forKey: "debugOpenBrowser") {
+            try? await browser.unlock(password: password)
+        }
         #endif
     }
 
@@ -94,8 +97,10 @@ final class AppModel {
         switch phase {
         case .background:
             if leftAt == nil { leftAt = .now }
+            // Whatever the lock-on-leave setting says.
+            browser.lock()
             browser.flush()
-            session.closeMedia() // whatever the lock-on-leave setting says
+            session.closeMedia()
             sendBeforeSuspension()
         case .active:
             if let leftAt, session.isUnlocked {

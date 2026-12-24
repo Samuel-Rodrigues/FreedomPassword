@@ -7,6 +7,7 @@ import WebKit
 /// The "Navegador" (docs/DESIGN.md §22): open tabs, favorites and the live pages. Tabs and favorites live in the
 /// vault (`BrowserState`); private tabs only in memory. While the vault is locked nothing is shown; the pages wait in
 /// memory for a few minutes, so leaving the app to read a code does not lose a half-filled form.
+/// Like Mídias, it asks for the master password on top of the open vault (`isOpen`, §22.4).
 @Observable
 final class BrowserModel {
     /// How long the pages outlive a lock.
@@ -19,6 +20,11 @@ final class BrowserModel {
     static let livePageLimit = 8
     #endif
 
+    /// Without use for this long, it locks again (the same as Mídias).
+    static let idleLimit = VaultSession.mediaIdleLimit
+
+    /// While false no tab is chosen and no address is opened, whatever screen asks for it.
+    private(set) var isOpen = false
     private(set) var state = BrowserState()
     private(set) var privateTabs: [BrowserEntry] = []
     /// The tab on screen; nil = "Nova aba" (favorites and open tabs).
@@ -55,6 +61,8 @@ final class BrowserModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var saveDeadline = Date.distantFuture
     @ObservationIgnored private var discardTask: Task<Void, Never>?
+    @ObservationIgnored private var lastUsed = Date.distantPast
+    @ObservationIgnored private var idleWatch: Task<Void, Never>?
 
     /// - Parameter inMemoryOnly: tests and the demo vault: no cookies or cache on disk.
     init(session: VaultSession, defaults: UserDefaults = .standard, inMemoryOnly: Bool = false,
@@ -78,10 +86,59 @@ final class BrowserModel {
 
     func page(showing webView: WKWebView) -> BrowserPage? { pages.values.first { $0.webView === webView } }
 
+    // MARK: - Lock
+
+    /// Opens the browser with the master password (never Touch ID / Face ID).
+    func unlock(password: String) async throws {
+        try await session.verifyMasterPassword(password)
+        guard session.isUnlocked else { throw VaultSession.SessionError.notUnlocked } // locked while checking
+        discardTask?.cancel()
+        lastUsed = .now
+        isOpen = true
+        idleWatch?.cancel()
+        idleWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, self.isOpen else { return }
+                self.lockIfIdle()
+            }
+        }
+        #if DEBUG
+        // Tests by hand: `-debugBrowserURL "site um|site dois"` with the demo vault.
+        if inMemoryOnly, pages.isEmpty, let sites = defaults.string(forKey: "debugBrowserURL") {
+            for site in sites.split(separator: "|") { newTab(); go(to: String(site)) }
+        }
+        #endif
+    }
+
+    /// With the vault, on leaving the app (iPhone), by the button, or after `idleLimit` without use.
+    func lock() {
+        guard isOpen else { return }
+        isOpen = false
+        idleWatch?.cancel()
+        flush()
+        for page in pages.values {
+            page.webView.closeAllMediaPresentations {} // a full screen video would stay over the lock
+            page.webView.pauseAllMediaPlayback()
+        }
+        discardTask?.cancel()
+        discardTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.pageLifetimeWhenLocked)
+            guard !Task.isCancelled else { return }
+            self?.discardPages()
+        }
+    }
+
+    func lockIfIdle(now: Date = .now) {
+        if now.timeIntervalSince(lastUsed) >= Self.idleLimit { lock() }
+    }
+
+    /// The user did something in the browser.
+    func noteUse() { lastUsed = .now }
+
     // MARK: - Vault
 
     func vaultUnlocked() {
-        discardTask?.cancel()
         if dataVaultID != session.vaultID {
             discardPages()
             store = nil
@@ -92,25 +149,13 @@ final class BrowserModel {
         dropPagesOfClosedTabs()
         for page in pages.values { pageChanged(page) }
         dropPagesMovedElsewhere()
-        #if DEBUG
-        // Tests by hand: `-debugBrowserURL "site um|site dois"` with the demo vault.
-        if inMemoryOnly, pages.isEmpty, let sites = defaults.string(forKey: "debugBrowserURL") {
-            for site in sites.split(separator: "|") { newTab(); go(to: String(site)) }
-        }
-        #endif
     }
 
     private func vaultWillLock() {
-        flush()
+        lock()
+        flush() // it may have been locked already, with a change from a page since then
         state = BrowserState()
         closed = []
-        for page in pages.values { page.webView.pauseAllMediaPlayback() }
-        discardTask?.cancel()
-        discardTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.pageLifetimeWhenLocked)
-            guard !Task.isCancelled else { return }
-            self?.discardPages()
-        }
     }
 
     private func discardPages() {
@@ -183,6 +228,8 @@ final class BrowserModel {
     // MARK: - Tabs
 
     func select(_ id: UUID) {
+        guard isOpen else { return }
+        noteUse()
         if let entry = privateTabs.first(where: { $0.id == id }) {
             selectedID = id
             isPrivate = true
@@ -196,6 +243,7 @@ final class BrowserModel {
 
     /// The start page, where the next address opens a new tab.
     func newTab(isPrivate: Bool = false) {
+        noteUse()
         selectedID = nil
         self.isPrivate = isPrivate
     }
@@ -207,11 +255,14 @@ final class BrowserModel {
     }
 
     func open(_ url: URL) {
+        guard isOpen else { return }
+        noteUse()
         if let page = selectedPage { load(url, in: page) } else { openTab(url, isPrivate: isPrivate) }
     }
 
     @discardableResult
-    func openTab(_ url: URL, isPrivate: Bool, inBackground: Bool = false) -> UUID {
+    func openTab(_ url: URL, isPrivate: Bool, inBackground: Bool = false) -> UUID? {
+        guard isOpen else { return nil }
         let entry = addEntry(url: url, isPrivate: isPrivate)
         if !inBackground { select(entry.id) }
         return entry.id
@@ -239,7 +290,7 @@ final class BrowserModel {
 
     /// A window a site opened (sign-in pop-ups need the link to their opener, so WebKit's configuration is kept).
     func openPopup(configuration: WKWebViewConfiguration, from opener: BrowserPage, url: URL?) -> WKWebView? {
-        guard pages[opener.id] != nil else { return nil }
+        guard isOpen, pages[opener.id] != nil else { return nil }
         let entry = addEntry(url: url, isPrivate: opener.isPrivate)
         let page = BrowserPage(id: entry.id, isPrivate: opener.isPrivate, configuration: configuration, model: self)
         pages[entry.id] = page
@@ -354,6 +405,7 @@ final class BrowserModel {
         #endif
         TrackerReporter.install(in: configuration.userContentController, model: self)
         PageLogins.install(in: configuration.userContentController, model: self)
+        UseReporter.install(in: configuration.userContentController, model: self)
         return configuration
     }
 
@@ -489,6 +541,40 @@ private final class TrackerReporter: NSObject, WKScriptMessageHandler {
             const found = domains.find(domain => host === domain || host.endsWith("." + domain));
             if (found) webkit.messageHandlers.\(name).postMessage(found);
           }, true);
+        })();
+        """
+}
+
+/// Tells the model that the page on screen is in use, so the browser does not lock over someone reading or watching.
+/// Only what the person does counts (`isTrusted`), or a video with sound: a page cannot keep the browser open alone.
+private final class UseReporter: NSObject, WKScriptMessageHandler {
+    private static let name = "inUse"
+    private weak var model: BrowserModel?
+
+    private init(model: BrowserModel) { self.model = model }
+
+    static func install(in controller: WKUserContentController, model: BrowserModel) {
+        controller.add(UseReporter(model: model), contentWorld: PageLogins.world, name: name)
+        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: PageLogins.world))
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let model, let webView = message.webView, model.selectedPage?.webView === webView else { return }
+        model.noteUse()
+    }
+
+    private static let script = """
+        (() => {
+          let last = 0;
+          const report = event => {
+            if (!event.isTrusted || document.visibilityState !== "visible" || Date.now() - last < 5000) return;
+            if (event.type === "timeupdate" && (event.target.muted || event.target.volume === 0 || event.target.paused)) return;
+            last = Date.now();
+            webkit.messageHandlers.\(name).postMessage(true);
+          };
+          for (const type of ["pointerdown", "mousemove", "wheel", "touchstart", "touchmove", "keydown", "timeupdate"]) {
+            addEventListener(type, report, { capture: true, passive: true });
+          }
         })();
         """
 }

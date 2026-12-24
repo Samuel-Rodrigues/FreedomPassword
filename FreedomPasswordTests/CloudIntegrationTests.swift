@@ -57,19 +57,22 @@ struct CloudIntegrationTests {
         let syncB = CloudSync(session: b, directory: locationB.directory, testPrefix: prefix)
         syncB.start()
 
-        func browser(_ session: VaultSession) -> BrowserModel {
+        func browser(_ session: VaultSession) async throws -> BrowserModel {
             let model = BrowserModel(session: session, defaults: UserDefaults(suiteName: "FreedomPasswordTests-\(UUID().uuidString)")!,
                                      inMemoryOnly: true)
             model.vaultUnlocked()
+            try await model.unlock(password: Self.password)
             return model
         }
         func hosts(_ model: BrowserModel) -> Set<String> { Set(model.openTabs.map(\.siteName)) }
-        func open(_ name: String, in model: BrowserModel) -> UUID { model.openTab(URL(string: "https://\(name).invalid/")!, isPrivate: false) }
-        let mac = browser(a), phone = browser(b)
+        func open(_ name: String, in model: BrowserModel) throws -> UUID {
+            try #require(model.openTab(URL(string: "https://\(name).invalid/")!, isPrivate: false))
+        }
+        let mac = try await browser(a), phone = try await browser(b)
 
         // Both open their first tab before knowing of each other: one record, both tabs.
-        let first = open("mac", in: mac)
-        _ = open("phone", in: phone)
+        let first = try open("mac", in: mac)
+        _ = try open("phone", in: phone)
         phone.toggleFavorite(try #require(phone.selectedPage))
         mac.openTab(URL(string: "https://segredo.invalid/")!, isPrivate: true)
         mac.flush()
@@ -79,13 +82,13 @@ struct CloudIntegrationTests {
 
         // One closes a tab while the other opens one.
         mac.close(first)
-        _ = open("outra", in: phone)
+        _ = try open("outra", in: phone)
         mac.flush()
         phone.flush()
         #expect(await converge([syncA, syncB]) { [mac, phone].allSatisfy { hosts($0) == ["phone.invalid", "outra.invalid"] } })
 
         // A tab opened right before locking is sent after the next unlock, by a new engine.
-        _ = open("ultima", in: mac)
+        _ = try open("ultima", in: mac)
         a.lock()
         syncA.stop()
         try await a.unlock(password: Self.password)

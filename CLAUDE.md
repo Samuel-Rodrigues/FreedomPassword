@@ -349,6 +349,8 @@ scripts/instalar.sh --abrir
   conferido antes do Touch ID e de novo no mesmo passo que escreve. Segredos entram só como argumentos, nunca no texto do
   script nem em log. Regras de campo iguais às de `ChromeExtension/content.js`: mudou lá, mude aqui.
 - Todo diálogo de página precisa ser respondido (`BrowserPage.tearDown` responde os pendentes): o WebKit derruba o app se não.
+- **Trava** (DESIGN §22.4): `BrowserModel.isOpen` (`unlock(password:)`, `lock`, 5 min sem uso por `UseReporter`). A recusa fica em
+  `select`/`open`/`openTab`, não só na tela; `BrowserGate` tira o `BrowserView` inteiro. Demo: `-debugOpenBrowser YES` abre sem senha.
 - Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
   para a frente antes da captura.
 

@@ -50,7 +50,7 @@ struct MainView: View {
                 NavigationSplitView {
                     sidebarColumn
                 } detail: {
-                    BrowserView()
+                    BrowserGate { BrowserView() }.navigationTitle("Navegador")
                 }
             } else if showsGallery || mediaLocked {
                 // Two columns: the gallery takes the place of the list and the detail (docs/DESIGN.md §20.2).

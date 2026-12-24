@@ -44,6 +44,20 @@ struct MediaThumbnail: View {
 /// Asks for the master password before anything of Mídias is shown (docs/DESIGN.md §20.3).
 struct MediaLockView: View {
     @Environment(VaultSession.self) private var session
+
+    var body: some View {
+        AreaLockView(title: "Mídias trancadas", message: "Digite a senha mestra para ver seus álbuns, mesmo com o cofre aberto.",
+                     action: "Abrir Mídias") { try await session.openMedia(password: $0) }
+    }
+}
+
+/// Master password screen of a part that stays locked with the vault open (Mídias, Navegador).
+struct AreaLockView: View {
+    let title: String
+    let message: String
+    let action: String
+    /// Throws if the password is wrong.
+    let unlock: (String) async throws -> Void
     @State private var password = ""
     @State private var error: String?
     @State private var isChecking = false
@@ -53,8 +67,8 @@ struct MediaLockView: View {
         VStack(spacing: Spacing.lg) {
             Image(systemName: "lock.fill").font(.system(size: 40)).foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(spacing: Spacing.xs) {
-                Text("Mídias trancadas").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Text("Digite a senha mestra para ver seus álbuns, mesmo com o cofre aberto.")
+                Text(title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text(message)
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -67,7 +81,7 @@ struct MediaLockView: View {
             Button(action: open) {
                 HStack(spacing: Spacing.sm) {
                     if isChecking { ProgressView().controlSize(.small) }
-                    Text("Abrir Mídias")
+                    Text(action)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -92,7 +106,7 @@ struct MediaLockView: View {
         let typed = password
         Task {
             do {
-                try await session.openMedia(password: typed)
+                try await unlock(typed)
                 password = ""
             } catch {
                 self.error = error.localizedDescription
