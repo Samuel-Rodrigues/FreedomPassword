@@ -76,6 +76,7 @@ final class AppModel {
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.browser.flush()
+                self?.cloudSync.keepUnsent()
                 self?.clipboard.clearIfOwned()
             }
         })

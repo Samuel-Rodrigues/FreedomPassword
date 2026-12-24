@@ -126,6 +126,10 @@ nonisolated struct SyncStateFile: Codable {
     /// 2 = 0.11 ("Mídias": the same for albums); 3 = 0.12 ("Documentos"); 4 = 0.14 ("Navegador").
     var fullFetchLevel: Int?
     static let currentFullFetchLevel = 4
+    /// Records still to send when sync stopped (saved right before a lock or quit). The engine reports its state
+    /// a moment later, too late for us to write it, so they are kept here and queued again at the next start.
+    var unsentSaves: [String]?
+    var unsentDeletions: [String]?
 
     static func url(in directory: URL) -> URL {
         CloudEnvironment.current.stateURL(in: directory)

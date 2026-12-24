@@ -177,4 +177,12 @@ struct BrowserModelTests {
         try Data().write(to: folder.appending(path: "nota.pdf"))
         #expect(BrowserDownloads.freeURL(for: "nota.pdf", in: folder).lastPathComponent == "nota 2.pdf")
     }
+
+    @Test func unsentRecordsAreKeptAndOldStateFilesStillLoad() throws {
+        let old = Data(#"{"zoneName":"z","systemFields":{}}"#.utf8)
+        var file = try JSONDecoder().decode(SyncStateFile.self, from: old)
+        #expect(file.unsentSaves == nil)
+        file.unsentSaves = ["a"]
+        #expect(try JSONDecoder().decode(SyncStateFile.self, from: JSONEncoder().encode(file)).unsentSaves == ["a"])
+    }
 }

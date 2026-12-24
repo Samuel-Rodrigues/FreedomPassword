@@ -341,6 +341,9 @@ scripts/instalar.sh --abrir
 - Proteções: http vira https (sem opção de abrir sem criptografia), `TrackerList` em `WKContentRuleList`, câmera/microfone
   negados, download e outro app só com um sim, quarentena nos arquivos do Mac. O número de rastreadores é um mínimo: o WebKit
   não avisa o que bloqueou, um script isolado conta o que falhou.
+- **Sync das abas:** vai como qualquer item (`CloudSync`). `keepUnsent` guarda no `SyncStateFile` o que falta enviar ao bloquear ou
+  sair (o motor avisa o estado tarde demais e a mudança se perdia); no iPhone, `sendBeforeSuspension` pede tempo ao sistema
+  para enviar; com o navegador na tela, `refresh` busca a cada 60 s (push nem sempre chega). Teste real: `tabsThroughICloud`.
 - Todo diálogo de página precisa ser respondido (`BrowserPage.tearDown` responde os pendentes): o WebKit derruba o app se não.
 - Demo: `-debugDemoVault YES -debugShowBrowser YES -debugBrowserURL "site|site"`. O WebKit não desenha janela coberta: traga-a
   para a frente antes da captura.

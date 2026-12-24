@@ -34,6 +34,7 @@ extension BrowserEntry {
 /// "Nova aba": favorites and the tabs open on every device (docs/DESIGN.md §22.3).
 struct BrowserStartView: View {
     @Environment(BrowserModel.self) private var browser
+    @Environment(CloudSync.self) private var cloudSync
     @Binding var organizing: Bool
     var tileSize: CGFloat = 52
     var showAllTabs: (() -> Void)?
@@ -47,7 +48,10 @@ struct BrowserStartView: View {
                 favorites
                 if !browser.isPrivate { tabs }
                 if let error = browser.saveError { InlineError(message: error) }
-                Label("Favoritos e abas são criptografados com a chave do seu cofre.", systemImage: "lock")
+                Label(cloudSync.isSharingTabs
+                      ? "Favoritos e abas são criptografados com a chave do seu cofre e vão para os seus outros aparelhos."
+                      : "Favoritos e abas são criptografados com a chave do seu cofre. Com o iCloud desligado, ficam só neste aparelho.",
+                      systemImage: "lock")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -395,7 +399,30 @@ struct BrowserSettingsMenu: View {
     }
 }
 
+extension CloudSync {
+    /// Tabs reach the other devices (now or when the connection is back).
+    var isSharingTabs: Bool { status != .off && status != .noAccount }
+}
+
+/// While the browser is on screen, looks for tabs of other devices now and then: iCloud's notifications do not always come.
+private struct BrowserRefresh: ViewModifier {
+    @Environment(CloudSync.self) private var cloudSync
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await cloudSync.refresh(ifOlderThan: 15)
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+}
+
 extension View {
+    func refreshesTabsWhileVisible() -> some View { modifier(BrowserRefresh()) }
+
     func clearWebsiteDataDialog(isPresented: Binding<Bool>, browser: BrowserModel) -> some View {
         confirmationDialog("Limpar os dados dos sites?", isPresented: isPresented, titleVisibility: .visible) {
             Button("Limpar dados", role: .destructive) { Task { await browser.clearWebsiteData() } }

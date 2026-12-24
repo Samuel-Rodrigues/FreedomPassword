@@ -16,11 +16,14 @@ struct BrowserView: View {
     private var page: BrowserPage? { browser.selectedPage }
 
     var body: some View {
-        if showTabs {
-            BrowserTabsView { showTabs = false }
-        } else {
-            main
+        Group {
+            if showTabs {
+                BrowserTabsView { showTabs = false }
+            } else {
+                main
+            }
         }
+        .refreshesTabsWhileVisible()
     }
 
     private var main: some View {
@@ -193,6 +196,7 @@ struct BrowserView: View {
 /// Every tab as a card: synced ones and, apart, the private ones of this iPhone.
 private struct BrowserTabsView: View {
     @Environment(BrowserModel.self) private var browser
+    @Environment(CloudSync.self) private var cloudSync
     @State private var confirmCloseAll = false
     let done: () -> Void
 
@@ -203,7 +207,9 @@ private struct BrowserTabsView: View {
             HStack {
                 Text(tabs.count == 1 ? "1 aba" : "\(tabs.count) abas").font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Label(browser.isPrivate ? "Só neste iPhone" : "Do seu cofre", systemImage: browser.isPrivate ? "eye.slash" : "lock")
+                let isShared = !browser.isPrivate && cloudSync.isSharingTabs
+                Label(isShared ? "Sincronizadas" : "Só neste iPhone",
+                      systemImage: browser.isPrivate ? "eye.slash" : isShared ? "checkmark.icloud" : "icloud.slash")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .padding(.horizontal, Spacing.lg)
@@ -245,7 +251,7 @@ private struct BrowserTabsView: View {
         .confirmationDialog("Fechar todas as abas?", isPresented: $confirmCloseAll, titleVisibility: .visible) {
             Button("Fechar \(tabs.count) \(tabs.count == 1 ? "aba" : "abas")", role: .destructive) { browser.closeAll() }
         } message: {
-            Text(browser.isPrivate ? "Os dados dos sites dessas abas também somem." : "Elas fecham em todos os seus aparelhos.")
+            Text(browser.isPrivate ? "Os dados dos sites dessas abas também somem." : cloudSync.isSharingTabs ? "Elas fecham em todos os seus aparelhos." : "Elas saem do cofre deste iPhone.")
         }
     }
 

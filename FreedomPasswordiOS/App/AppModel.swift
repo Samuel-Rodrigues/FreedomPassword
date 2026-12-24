@@ -15,6 +15,7 @@ final class AppModel {
     @ObservationIgnored let confirmationGate = ConfirmationGate()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var leftAt: Date?
+    @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var lastActivationSync = Date.distantPast
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var identitySync: CredentialIdentitySync?
@@ -95,6 +96,7 @@ final class AppModel {
             if leftAt == nil { leftAt = .now }
             browser.flush()
             session.closeMedia() // whatever the lock-on-leave setting says
+            sendBeforeSuspension()
         case .active:
             if let leftAt, session.isUnlocked {
                 let delay = TimeInterval(UserDefaults.standard.integer(forKey: SettingsKey.lockOnLeaveSeconds))
@@ -109,6 +111,24 @@ final class AppModel {
         default:
             break
         }
+    }
+
+    /// iOS suspends the app seconds after it leaves the screen: ask for time to send the last tabs and edits, so they
+    /// are there when the user picks up the Mac.
+    private func sendBeforeSuspension() {
+        cloudSync.keepUnsent()
+        guard cloudSync.hasPendingChanges, backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "sync") { [weak self] in self?.endBackgroundTask() }
+        Task {
+            await cloudSync.sendPending()
+            endBackgroundTask()
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     func copy(_ value: String, message: String, isSecret: Bool) {

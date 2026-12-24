@@ -38,6 +38,7 @@ struct BrowserView: View {
         .navigationTitle("Navegador")
         .modifier(HiddenToolbarTitle())
         .toolbar { toolbar }
+        .refreshesTabsWhileVisible()
         .sheet(isPresented: $organizing) { FavoritesOrganizer() }
         .clearWebsiteDataDialog(isPresented: $confirmClear, browser: browser)
         .focusedSceneValue(\.browserActions, actions)

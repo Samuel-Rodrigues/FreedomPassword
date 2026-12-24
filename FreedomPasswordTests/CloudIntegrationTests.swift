@@ -34,6 +34,72 @@ struct CloudIntegrationTests {
         }
     }
 
+    /// "Navegador": two devices with the same vault share one list of tabs.
+    @Test func tabsThroughICloud() async throws {
+        await Self.deleteTestZones()
+        let prefix = "Teste-\(UUID().uuidString.prefix(8))-"
+        let locationA = makeTemporaryLocation(), locationB = makeTemporaryLocation()
+        let a = makeSession(location: locationA)
+        await a.load()
+        let secretKey = try await a.createVault(password: Self.password)
+        a.finishSetup()
+        let syncA = CloudSync(session: a, directory: locationA.directory, testPrefix: prefix)
+        syncA.start()
+        await syncA.syncNow()
+
+        let found = try #require(try await CloudVaultLocator.find(testPrefix: prefix))
+        let b = makeSession(location: locationB)
+        await b.load()
+        try FileManager.default.createDirectory(at: locationB.directory, withIntermediateDirectories: true)
+        SyncStateFile(zoneName: found.zoneName, engineState: nil, systemFields: found.systemFields,
+                      headerChangedAt: found.headerChangedAt).save(to: SyncStateFile.url(in: locationB.directory))
+        try await b.adoptCloudVault(found.file, password: Self.password, secretKeyText: secretKey.formatted)
+        let syncB = CloudSync(session: b, directory: locationB.directory, testPrefix: prefix)
+        syncB.start()
+
+        func browser(_ session: VaultSession) -> BrowserModel {
+            let model = BrowserModel(session: session, defaults: UserDefaults(suiteName: "FreedomPasswordTests-\(UUID().uuidString)")!,
+                                     inMemoryOnly: true)
+            model.vaultUnlocked()
+            return model
+        }
+        func hosts(_ model: BrowserModel) -> Set<String> { Set(model.openTabs.map(\.siteName)) }
+        func open(_ name: String, in model: BrowserModel) -> UUID { model.openTab(URL(string: "https://\(name).invalid/")!, isPrivate: false) }
+        let mac = browser(a), phone = browser(b)
+
+        // Both open their first tab before knowing of each other: one record, both tabs.
+        let first = open("mac", in: mac)
+        _ = open("phone", in: phone)
+        phone.toggleFavorite(try #require(phone.selectedPage))
+        mac.openTab(URL(string: "https://segredo.invalid/")!, isPrivate: true)
+        mac.flush()
+        phone.flush()
+        #expect(await converge([syncA, syncB]) { [mac, phone].allSatisfy { hosts($0) == ["mac.invalid", "phone.invalid"] } })
+        #expect(mac.favorites.map(\.siteName) == ["phone.invalid"])
+
+        // One closes a tab while the other opens one.
+        mac.close(first)
+        _ = open("outra", in: phone)
+        mac.flush()
+        phone.flush()
+        #expect(await converge([syncA, syncB]) { [mac, phone].allSatisfy { hosts($0) == ["phone.invalid", "outra.invalid"] } })
+
+        // A tab opened right before locking is sent after the next unlock, by a new engine.
+        _ = open("ultima", in: mac)
+        a.lock()
+        syncA.stop()
+        try await a.unlock(password: Self.password)
+        let restarted = CloudSync(session: a, directory: locationA.directory, testPrefix: prefix)
+        restarted.start()
+        mac.vaultUnlocked()
+        #expect(await converge([restarted, syncB]) { hosts(phone).contains("ultima.invalid") })
+        #expect(a.trashedItems.isEmpty && b.trashedItems.isEmpty && b.items.isEmpty)
+
+        restarted.stop()
+        syncB.stop()
+        await Self.deleteTestZones()
+    }
+
     @Test func twoMacsThroughICloud() async throws {
         await Self.deleteTestZones()
         let prefix = "Teste-\(UUID().uuidString.prefix(8))-"

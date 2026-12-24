@@ -108,6 +108,7 @@ final class CloudSync: CKSyncEngineDelegate {
             enqueueEverything()
         } else {
             enqueueUnacknowledged()
+            enqueueUnsent()
         }
         session.onLocalChange = { [weak self] change in self?.enqueue(change) }
         let attachments = AttachmentCloud(session: session, vaultID: vaultID, directory: directory, testPrefix: testPrefix)
@@ -120,12 +121,55 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Lock or switch-off: stops the engine; pending changes stay in the saved state for next time.
     func stop() {
         guard let engine else { return }
+        keepUnsent()
         session.onLocalChange = nil
         session.attachmentFetcher = nil
         attachments = nil
         self.engine = nil
         Task { await engine.cancelOperations() }
         status = .off
+    }
+
+    /// Writes down what is still to send (before stopping or quitting).
+    func keepUnsent() {
+        guard let engine else { return }
+        var saves: [String] = [], deletions: [String] = []
+        for change in engine.state.pendingRecordZoneChanges {
+            switch change {
+            case .saveRecord(let id): saves.append(id.recordName)
+            case .deleteRecord(let id): deletions.append(id.recordName)
+            @unknown default: break
+            }
+        }
+        guard !saves.isEmpty || !deletions.isEmpty else { return }
+        file.unsentSaves = saves
+        file.unsentDeletions = deletions
+        file.save(to: stateURL)
+    }
+
+    private func enqueueUnsent() {
+        guard let engine, let zoneID else { return }
+        let here = Set(session.encryptedItemIDs.map(\.uuidString))
+        engine.state.add(pendingRecordZoneChanges:
+            (file.unsentSaves ?? []).map { .saveRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) }
+            + (file.unsentDeletions ?? []).filter { !here.contains($0) }.map { .deleteRecord(CKRecord.ID(recordName: $0, zoneID: zoneID)) })
+    }
+
+    /// Only sends, without fetching first: for the few seconds iOS gives an app that left the screen.
+    func sendPending() async {
+        guard let engine, hasPendingChanges else { return }
+        do {
+            try await engine.sendChanges()
+        } catch {
+            Log.sync.error("Changes not sent before leaving: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Fetches unless that was done a moment ago (the browser asks while it is on screen).
+    func refresh(ifOlderThan seconds: TimeInterval) async {
+        if case .upToDate(let date) = status, Date.now.timeIntervalSince(date) < seconds { return }
+        guard isRunning, status != .syncing, status != .noAccount else { return }
+        await syncNow()
     }
 
     /// "Sincronizar agora", app activation and push notifications. One pass at a time: a call during a pass waits
@@ -330,6 +374,9 @@ final class CloudSync: CKSyncEngineDelegate {
         switch event {
         case .stateUpdate(let update):
             file.engineState = update.stateSerialization
+            // The engine now carries them itself.
+            file.unsentSaves = nil
+            file.unsentDeletions = nil
             file.save(to: stateURL)
 
         case .accountChange(let change):

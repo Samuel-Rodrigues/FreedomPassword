@@ -129,8 +129,8 @@ Desenho em DESIGN.md §22. Cada parte espera o OK do usuário.
 1. ✔ Telas do Mac e do iPhone (aprovadas em 23/12/2026).
 2. ✔ Navegador básico: abas, favoritos, proteções. A página de login do Google abre; falta entrar com uma conta real (o
    Google pode recusar navegadores embutidos depois do e-mail).
-3. Favoritos e abas sincronizados (lista única). O registro já vai pelo sync do cofre e a junção tem testes; falta provar com
-   o iCloud real e dois aparelhos.
+3. ✔ Favoritos e abas sincronizados (lista única). Provado com o iCloud real (desenvolvimento) entre duas sessões no Mac;
+   falta o teste do usuário com o Mac e o iPhone de verdade, depois de instalar a 0.14 nos dois.
 4. Preencher senhas e códigos 2FA.
 
 ### Futuro (opcional)
