@@ -83,9 +83,8 @@ Principal: Produtividade · Secundária: Utilitários
 © 2026 Samuel Rodrigues
 
 ## Classificação etária
-0.13.0: 4+. Na 0.14.0, "Acesso irrestrito à web" passa a **Sim** (o Navegador abre qualquer site); o resto continua "Não".
-A mudança pode valer na hora para a versão que está na loja: só salvar junto com o envio, com o OK do usuário. Rever também
-"Direitos de conteúdo", que hoje diz que o app não acessa conteúdo de terceiros.
+0.13.0: 4+. Desde a 0.14.0 (enviada em 23/12/2026), "Acesso irrestrito à web" = **Sim** (o Navegador abre qualquer site) e o
+resto "Não": 16+ (Brasil A16; 17+ em sistemas anteriores ao 26). "Direitos de conteúdo" = Sim, acessa conteúdo de terceiros.
 
 ## Privacidade do app (App Store Connect)
 "Dados não coletados". O app não tem servidor; o cofre vai criptografado para o iCloud privado do próprio usuário. A
