@@ -116,6 +116,6 @@ Secret Key and offers an Emergency Kit PDF, then opens the empty vault. Add item
   master password), type the master password and tap "Ativar". The chosen tabs disappear.
   To show them again: in the Cofre tab, type that password (or the master password) in "Buscar" and tap the search key.
   To turn it off: Ajustes › Menus trancados, type either password and switch it off.
-- Camera: QR codes, document scanning and photos, only when the user taps those options. Everything is stored encrypted.
+- Camera: QR codes, document scanning, photos and videos, only when the user taps those options. Everything is stored encrypted.
 - The app uses only Apple's built-in cryptography (CryptoKit, CommonCrypto).
 - The UI is in Brazilian Portuguese.
