@@ -46,7 +46,7 @@ enum MainTab: CaseIterable {
         switch self {
         case .vault: "lock.shield.fill"
         case .browser: ItemKind.browser.symbolName
-        case .media: "photo.on.rectangle.angled.fill"
+        case .media: "photo.fill.on.rectangle.fill" // the angled one has no filled version before iOS 18
         case .watchtower: "exclamationmark.shield.fill"
         case .settings: "gearshape.fill"
         }

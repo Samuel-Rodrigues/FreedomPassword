@@ -248,7 +248,7 @@ struct MediaPhotoLoader<Content: View>: View {
                 content(image)
             } else if let error {
                 ContentUnavailableView {
-                    Label("Não foi possível abrir", systemImage: "photo.badge.exclamationmark")
+                    Label("Não foi possível abrir", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(error)
                 } actions: {
